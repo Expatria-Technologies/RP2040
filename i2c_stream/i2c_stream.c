@@ -30,8 +30,10 @@
   The stream registers as the MPG stream with realtime character switching
   (CMD_MPG_MODE_TOGGLE, 0x8B), so the device can take control on demand.
 
-  All I2C traffic happens in the foreground (on_execute_realtime and
-  on_execute_delay), never in the strobe interrupt.
+  There is no polling. Reads are driven by the strobe: its falling edge
+  schedules a foreground read, and reading continues frame by frame while
+  the device keeps the strobe asserted (or flags MORE). Writes are
+  scheduled when output is queued. No I2C traffic runs in the interrupt.
 */
 
 #include "driver.h"
@@ -60,21 +62,38 @@
 #define I2C_STREAM_HDR_HALT         0x40
 #define I2C_STREAM_HDR_MORE         0x80
 
-#define I2C_STREAM_MAX_FRAMES_POLL  2       // read/write at most this many frames per poll (~3 ms each at 100 kHz)
-#define I2C_STREAM_REREAD_MS        10      // re-read interval while the strobe stays asserted
+#define I2C_STREAM_NACK_RETRY_MS    2       // retry a write the device NACKed (its receive buffer was full)
 #define I2C_STREAM_TX_TIMEOUT_MS    500     // drop output after this long without a successful write
 
 static stream_rx_buffer_t rxbuf = {0};
 static stream_tx_buffer_t txbuf = {0};
 
 static volatile bool strobe_asserted = false;
-static volatile bool read_requested = false;
-static bool rx_disabled = false, more_pending = false, connected = false, busy = false;
-static uint32_t last_read = 0, last_tx_ok = 0;
+static volatile bool read_scheduled = false;
+static bool rx_disabled = false, rx_blocked = false, write_scheduled = false, connected = false, busy = false;
+static uint32_t last_tx_ok = 0;
 
 static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_realtime_command;
-static on_execute_realtime_ptr on_execute_realtime, on_execute_delay;
 static on_report_options_ptr on_report_options;
+
+static void read_task (void *data);
+static void write_task (void *data);
+
+static void schedule_read (void)
+{
+    if(!read_scheduled) {
+        read_scheduled = true;
+        task_add_immediate(read_task, NULL);
+    }
+}
+
+static void schedule_write (void)
+{
+    if(!write_scheduled) {
+        write_scheduled = true;
+        task_add_immediate(write_task, NULL);
+    }
+}
 
 // ---- Receive (device -> host) ----
 
@@ -100,6 +119,12 @@ static int32_t i2cGetC (void)
     int32_t data = (int32_t)rxbuf.data[tail];
     rxbuf.tail = BUFNEXT(tail, rxbuf);
 
+    // A read was held back for lack of room and the device is still waiting.
+    if(rx_blocked && strobe_asserted && i2cRxFree() >= I2C_STREAM_MAX_DATA) {
+        rx_blocked = false;
+        schedule_read();
+    }
+
     return data;
 }
 
@@ -124,7 +149,8 @@ static bool i2cSuspendInput (bool suspend)
 
 static bool i2cDisableRx (bool disable)
 {
-    rx_disabled = disable;
+    if((rx_disabled = disable) == false && strobe_asserted)
+        schedule_read();
 
     return true;
 }
@@ -157,19 +183,19 @@ static void rx_add (uint8_t c)
     }
 }
 
-// Read one frame, returns false on bus error.
-static bool read_frame (void)
+// Read one frame, returns false on bus error. *more is set when the device flags more data.
+static bool read_frame (bool *more)
 {
     uint8_t frame[I2C_STREAM_FRAME_SIZE];
 
+    *more = false;
+
     if(!i2c_receive(I2C_STREAM_ADDRESS, frame, sizeof(frame), true)) {
         connected = false;
-        more_pending = false;
         return false;
     }
 
     connected = true;
-    last_read = hal.get_elapsed_ticks();
 
     uint_fast8_t count = frame[0] & I2C_STREAM_HDR_COUNT, idx;
 
@@ -179,7 +205,7 @@ static bool read_frame (void)
     for(idx = 1; idx <= count; idx++)
         rx_add(frame[idx]);
 
-    more_pending = !!(frame[0] & I2C_STREAM_HDR_MORE) && count > 0;
+    *more = !!(frame[0] & I2C_STREAM_HDR_MORE) && count > 0;
 
     return true;
 }
@@ -198,8 +224,6 @@ static void i2cTxFlush (void)
     txbuf.tail = txbuf.head;
 }
 
-static void i2c_stream_poll (void);
-
 static bool i2cPutC (const uint8_t c)
 {
     uint_fast16_t next_head = BUFNEXT(txbuf.head, txbuf);
@@ -207,15 +231,19 @@ static bool i2cPutC (const uint8_t c)
     while(txbuf.tail == next_head) {        // Buffer full, block until space is available...
         if(!connected)                      // ...unless nobody is listening.
             return false;
-        if(busy)                            // Called from within the poll, cannot flush.
-            return false;
-        i2c_stream_poll();
+        if(!busy)                           // Not called from within an I2C transfer:
+            write_task(NULL);               // flush a frame now.
         if(txbuf.tail == next_head && !hal.stream_blocking_callback())
             return false;
     }
 
+    if(txbuf.tail == txbuf.head)            // Restart the no-ACK timeout when output starts.
+        last_tx_ok = hal.get_elapsed_ticks();
+
     txbuf.data[txbuf.head] = c;
     txbuf.head = next_head;
+
+    schedule_write();
 
     return true;
 }
@@ -254,9 +282,9 @@ static bool write_frame (void)
     frame[0] = count;
 
     if(!i2c_send(I2C_STREAM_ADDRESS, frame, count + 1, true)) {
-        // Device busy (NACK) or absent: keep the data and retry later,
-        // unless it has not accepted anything for a while.
-        if(hal.get_elapsed_ticks() - last_tx_ok > I2C_STREAM_TX_TIMEOUT_MS) {
+        // Device busy (NACK): keep the data and retry shortly, unless it has
+        // not accepted anything for a while or is already known to be absent.
+        if(!connected || hal.get_elapsed_ticks() - last_tx_ok > I2C_STREAM_TX_TIMEOUT_MS) {
             txbuf.tail = txbuf.head;
             connected = false;
         }
@@ -270,66 +298,64 @@ static bool write_frame (void)
     return true;
 }
 
-// ---- Foreground poll ----
+// ---- Foreground tasks ----
 
-static void i2c_stream_poll (void)
+// Writes one frame per run and reschedules itself while output is pending.
+static void write_task (void *data)
 {
-    if(busy)
+    write_scheduled = false;
+
+    if(busy || txbuf.tail == txbuf.head)
         return;
 
     busy = true;
+    bool ok = write_frame();
+    busy = false;
 
-    uint_fast8_t frames = I2C_STREAM_MAX_FRAMES_POLL;
-
-    // Output first so responses are not held up by incoming data.
-    if(txbuf.tail == txbuf.head)
-        last_tx_ok = hal.get_elapsed_ticks();
-    else while(frames && txbuf.tail != txbuf.head && write_frame())
-        frames--;
-
-    if(!rx_disabled) {
-
-        frames = I2C_STREAM_MAX_FRAMES_POLL;
-
-        bool reread = strobe_asserted && (hal.get_elapsed_ticks() - last_read >= I2C_STREAM_REREAD_MS);
-
-        // Leave data in the device (strobe stays asserted) when there is no room for a full frame.
-        while(frames-- && (read_requested || more_pending || reread) && i2cRxFree() >= I2C_STREAM_MAX_DATA) {
-            read_requested = false;
-            reread = false;
-            if(!read_frame())
-                break;
+    if(txbuf.tail != txbuf.head) {
+        if(ok)
+            schedule_write();
+        else if(!write_scheduled) {         // NACK: device receive buffer full, retry shortly.
+            write_scheduled = true;
+            task_add_delayed(write_task, NULL, I2C_STREAM_NACK_RETRY_MS);
         }
     }
-
-    busy = false;
 }
 
-static void onExecuteRealtime (sys_state_t state)
-{
-    on_execute_realtime(state);
-
-    i2c_stream_poll();
-}
-
-static void onExecuteDelay (sys_state_t state)
-{
-    on_execute_delay(state);
-
-    i2c_stream_poll();
-}
-
+// Reads one frame per run and reschedules itself while the device has more.
 static void read_task (void *data)
 {
-    i2c_stream_poll();
+    read_scheduled = false;
+
+    if(rx_disabled)
+        return;
+
+    if(busy) {                              // Re-entered from a blocking write, try again later.
+        schedule_read();
+        return;
+    }
+
+    // No room for a full frame: leave the data in the device (strobe stays asserted)
+    // and resume from i2cGetC() once the buffer has drained.
+    if(i2cRxFree() < I2C_STREAM_MAX_DATA) {
+        rx_blocked = true;
+        return;
+    }
+
+    bool more;
+
+    busy = true;
+    bool ok = read_frame(&more);
+    busy = false;
+
+    if(ok && (more || strobe_asserted))
+        schedule_read();
 }
 
 ISR_CODE static bool ISR_FUNC(i2c_strobe_handler)(uint_fast8_t id, bool asserted)
 {
-    if((strobe_asserted = asserted)) {
-        read_requested = true;
-        task_add_immediate(read_task, NULL);
-    }
+    if((strobe_asserted = asserted))
+        schedule_read();
 
     return true;
 }
@@ -374,21 +400,17 @@ bool i2c_stream_init (void)
 
     // The device may be powered later (pendant bridge), so register even if it does not answer now.
     connected = i2c_probe(I2C_STREAM_ADDRESS);
-    last_tx_ok = last_read = hal.get_elapsed_ticks();
-
-    on_execute_realtime = grbl.on_execute_realtime;
-    grbl.on_execute_realtime = onExecuteRealtime;
-
-    on_execute_delay = grbl.on_execute_delay;
-    grbl.on_execute_delay = onExecuteDelay;
+    last_tx_ok = hal.get_elapsed_ticks();
 
     on_report_options = grbl.on_report_options;
     grbl.on_report_options = onReportOptions;
 
     hal.driver_cap.mpg_mode = stream_mpg_register(&stream, false, stream_mpg_check_enable);
 
-    // Data may already be waiting.
-    read_requested = true;
+    // The strobe may already have been asserted before the IRQ was claimed:
+    // read once, MORE chains any further frames.
+    if(connected)
+        schedule_read();
 
     return hal.driver_cap.mpg_mode;
 }
