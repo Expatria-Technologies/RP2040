@@ -38,6 +38,10 @@
 
 #if I2C_STREAM_ENABLE
 
+#if !defined(I2C_STROBE_PIN)
+#error "I2C stream requires an I2C strobe (KPSTR) input, none is assigned by the driver/board map!"
+#endif
+
 #include <string.h>
 
 #include "grbl/hal.h"
