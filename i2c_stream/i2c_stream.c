@@ -38,8 +38,8 @@
 
 #if I2C_STREAM_ENABLE
 
-#if !defined(I2C_STROBE_PIN)
-#error "I2C stream requires an I2C strobe (KPSTR) input, none is assigned by the driver/board map!"
+#if !I2C_STROBE_ENABLE
+#error "I2C stream requires I2C_STROBE_ENABLE, the device signals pending data on the I2C strobe (KPSTR)!"
 #endif
 
 #include <string.h>
