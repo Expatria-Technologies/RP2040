@@ -17,7 +17,7 @@ cmake_minimum_required(VERSION 3.13)
 option(ADD_HPGL "Add HPGL plugin" OFF)
  # Note: WiFi and Ethernet cannot be enabled at the same time!
 option(ADD_WIFI "Add WiFi networking" OFF)
-option(ADD_ETHERNET "Add Ethernet networking" OFF)
+option(ADD_ETHERNET "Add Ethernet networking" ON)
 option(ADD_BLUETOOTH "Add Bluetooth" OFF)
 # Set LWIP_DIR below to the root path of lwIP sources when the following is set ON!
 option(ADD_mDNS "Add mDNS service" OFF)
@@ -26,7 +26,7 @@ option(ADD_MQTT "Add MQTT client API" OFF)
 option(AddMyPlugin "Add my_plugin.c to build" OFF)
 
 # Select the correct board in VSCode, the following line will be updated accordingly
-set(PICO_BOARD pico CACHE STRING "Board type")
+set(PICO_BOARD pimoroni_pga2350 CACHE STRING "Board type")
 
 include(pico_sdk_import.cmake)
 
@@ -52,10 +52,12 @@ include(bluetooth/CMakeLists.txt)
 include(embroidery/CMakeLists.txt)
 include(plasma/CMakeLists.txt)
 include(laser/CMakeLists.txt)
+include(flexgpio/CMakeLists.txt)
 include(plugins/CMakeLists.txt)
 if(ADD_HPGL)
     include(hpgl/CMakeLists.txt)
 endif()
+
 
 project(grblHAL)
 pico_sdk_init()
@@ -114,6 +116,24 @@ else()
 endif()
 
 pico_generate_pio_header(grblHAL ${CMAKE_CURRENT_LIST_DIR}/driverPIO.pio)
+
+#set(CMAKE_BUILD_TYPE RelWithDebInfo)
+
+target_compile_definitions(grblHAL PRIVATE
+    #OVERRIDE_MY_MACHINE=1
+    RP_MCU=2350
+    BOARD_FLEXIHAL2350
+    N_AUX_DIN=40
+    N_AUX_DOUT=40
+    USB_SERIAL_CDC=1
+    PROBE_ENABLE=2
+    #PROBE_PROTECT_ENABLE=1
+    SPINDLE0_ENABLE=11
+    _WIZCHIP_=5500
+    FLEXGPIO_ENABLE=1
+    CONTROL_ENABLE=70
+    ACCELERATION_TICKS_PER_SECOND=500
+)
 
 if(PICO_BOARD STREQUAL "pico" OR PICO_BOARD STREQUAL "pico_w")
 target_compile_definitions(grblHAL PUBLIC RP_MCU=2040)
@@ -241,6 +261,7 @@ target_link_libraries(grblHAL PRIVATE
  plasma
  misc_plugins
  embroidery
+ flexgpio
  tinyusb_device_unmarked
  pico_stdlib
  pico_unique_id
