@@ -30,7 +30,7 @@
 #include "grbl/state_machine.h"
 #include "grbl/pin_bits_masks.h"
 
-#include "flexgpio.h"
+#include "flexgpio/flexgpio.h" // the plugin submodule, not a stale copy next to driver.c
 
 // Delay before the confirming I2C read of a motor fault, acts as a debounce.
 #ifndef FLEXIHAL_FAULT_CONFIRM_MS
