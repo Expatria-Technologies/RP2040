@@ -189,6 +189,9 @@
 #if FLEXGPIO_ENABLE
 #define AUXINPUT11_PIN          31  // Expander MCU_IRQ Pin
 #define FLEXGPIO_IRQ_PIN        11  // AUXINPUT NUMBER
+#ifndef FLEXGPIO_RAM_LOAD
+#define FLEXGPIO_RAM_LOAD       1   // Expander runs the FlexGPIO bootloader, firmware is loaded into its RAM at startup
+#endif
 #if PROBE_ENABLE
 #define AUXINPUT12_PIN          39  // Probe
 #define PROBE_PIN               AUXINPUT12_PIN
