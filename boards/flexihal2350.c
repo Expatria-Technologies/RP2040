@@ -32,6 +32,13 @@
 
 #include "flexgpio/flexgpio.h" // the plugin submodule, not a stale copy next to driver.c
 
+#include "hardware/i2c.h"
+
+// I2C clock used while the FlexGPIO firmware is transferred into the expander RAM.
+#ifndef FLEXIHAL_FW_LOAD_I2C_CLOCK
+#define FLEXIHAL_FW_LOAD_I2C_CLOCK 1000000UL
+#endif
+
 // Delay before the confirming I2C read of a motor fault, acts as a debounce.
 #ifndef FLEXIHAL_FAULT_CONFIRM_MS
 #define FLEXIHAL_FAULT_CONFIRM_MS 10
@@ -58,6 +65,15 @@ void input_add_expander_pin (xbar_t *input)
         fault_signals.motor[fault_signals.n_pins].port = IOPORT_UNASSIGNED;
         fault_signals.motor[fault_signals.n_pins++].axis = xbar_fault_pin_to_axis(input->function);
     }
+}
+
+//*************************  FLEXGPIO FIRMWARE LOAD  *************************//
+
+// Called by the FlexGPIO plugin around the firmware transfer, no other I2C traffic (EEPROM) takes place meanwhile.
+// The plugin retries the transfer at the normal clock if it fails at the fast clock.
+void flexgpio_i2c_fast_mode (bool fast)
+{
+    i2c_set_baudrate(I2C_PORT == 0 ? i2c0 : i2c1, fast ? FLEXIHAL_FW_LOAD_I2C_CLOCK : I2C_CLOCK);
 }
 
 //*************************  MOTOR FAULTS  *************************//
