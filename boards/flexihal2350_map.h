@@ -46,6 +46,26 @@
 
 #define USE_EXPANDERS       1
 
+// The probe and toolsetter inputs are on the expander and share one hardware probe line (PROBE_PIN),
+// the board code switches the expander input with the active probe. See flexihal2350.c.
+// PROBE_ENABLE=2 (probe relays) is mapped to probe + toolsetter for compatibility with older configurations.
+#if PROBE_ENABLE == 2
+#undef PROBE_ENABLE
+#define PROBE_ENABLE 1
+#undef TOOLSETTER_ENABLE
+#define TOOLSETTER_ENABLE 1
+#endif
+
+// The toolsetter is added by the board code, it must not be allocated from the aux input pool by the core.
+#if TOOLSETTER_ENABLE
+#if !PROBE_ENABLE
+#error "Toolsetter requires the probe to be enabled!"
+#endif
+#define FLEXIHAL_TOOLSETTER 1
+#undef TOOLSETTER_ENABLE
+#define TOOLSETTER_ENABLE 0
+#endif
+
 #undef I2C_ENABLE
 #undef EEPROM_ENABLE
 #define I2C_ENABLE    1
