@@ -26,7 +26,6 @@
 #include "hardware/i2c.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
-#include "hardware/timer.h"
 
 #include "i2c.h"
 #include "grbl/hal.h"
@@ -96,12 +95,6 @@ void i2c_irq_handler(void)
         irq_set_enabled(QI2C_IRQ, false);
 }
 
-static void i2c_irq_init (void)
-{
-    tx.port = i2c_get_hw(QI2C_PORT);
-    tx.port->intr_mask = I2C_IC_INTR_MASK_M_STOP_DET_BITS|I2C_IC_INTR_MASK_M_TX_ABRT_BITS;
-}
-
 // Wait for any non-blocking (DMA) transfer to complete before using the bus.
 static bool wait_bus_idle (void)
 {
@@ -113,65 +106,14 @@ static bool wait_bus_idle (void)
     return true;
 }
 
-// Release a bus held by a slave after a timeout: clock SCL until SDA is released (max 9 clocks),
-// generate a STOP condition and reinitialize the peripheral.
-static void i2c_bus_recover (void)
+static inline int i2c_read_tmo (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool nostop)
 {
-    uint_fast8_t clocks = 9;
-
-    // Emulate open drain: output value is low, pins are driven by toggling the direction.
-    gpio_put(I2C_SCL, false);
-    gpio_put(I2C_SDA, false);
-    gpio_set_dir(I2C_SCL, GPIO_IN);
-    gpio_set_dir(I2C_SDA, GPIO_IN);
-    gpio_set_function(I2C_SCL, GPIO_FUNC_SIO);
-    gpio_set_function(I2C_SDA, GPIO_FUNC_SIO);
-
-    while(clocks-- && !gpio_get(I2C_SDA)) {
-        gpio_set_dir(I2C_SCL, GPIO_OUT);
-        busy_wait_us_32(5);
-        gpio_set_dir(I2C_SCL, GPIO_IN);
-        busy_wait_us_32(5);
-    }
-
-    // STOP: SDA low -> high while SCL is high.
-    gpio_set_dir(I2C_SCL, GPIO_OUT);
-    gpio_set_dir(I2C_SDA, GPIO_OUT);
-    busy_wait_us_32(5);
-    gpio_set_dir(I2C_SCL, GPIO_IN);
-    busy_wait_us_32(5);
-    gpio_set_dir(I2C_SDA, GPIO_IN);
-    busy_wait_us_32(5);
-
-    gpio_set_function(I2C_SCL, GPIO_FUNC_I2C);
-    gpio_set_function(I2C_SDA, GPIO_FUNC_I2C);
-
-    if(tx.busy && tx.channel != -1)
-        dma_channel_abort(tx.channel);
-    tx.busy = false;
-
-    i2c_init(QI2C_PORT, I2C_CLOCK);
-    i2c_irq_init();
+    return i2c_read_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
 }
 
-static int i2c_read_tmo (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool nostop)
+static inline int i2c_write_tmo (uint_fast16_t i2cAddr, const uint8_t *buf, size_t size, bool nostop)
 {
-    int ret = i2c_read_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
-
-    if(ret == PICO_ERROR_TIMEOUT)
-        i2c_bus_recover();
-
-    return ret;
-}
-
-static int i2c_write_tmo (uint_fast16_t i2cAddr, const uint8_t *buf, size_t size, bool nostop)
-{
-    int ret = i2c_write_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
-
-    if(ret == PICO_ERROR_TIMEOUT)
-        i2c_bus_recover();
-
-    return ret;
+    return i2c_write_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
 }
 
 static void i2c_cfg_pin (uint8_t gpio)
@@ -210,7 +152,8 @@ i2c_cap_t i2c_start (void)
     hal.periph_port.register_pin(&scl);
     hal.periph_port.register_pin(&sda);
 
-    i2c_irq_init();
+    tx.port = i2c_get_hw(QI2C_PORT);   
+    tx.port->intr_mask = I2C_IC_INTR_MASK_M_STOP_DET_BITS|I2C_IC_INTR_MASK_M_TX_ABRT_BITS;
     tx.channel = dma_claim_unused_channel(false);
 
     irq_set_exclusive_handler(QI2C_IRQ, i2c_irq_handler);
