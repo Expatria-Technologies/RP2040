@@ -107,18 +107,22 @@ static void onMotorFaultChanged (uint8_t port, bool state)
         fault_confirm_pending = task_add_delayed(confirm_motor_fault, NULL, FLEXIHAL_FAULT_CONFIRM_MS);
 }
 
-static bool find_fault_port (xbar_t *properties, uint8_t port, void *data)
+// Find the aux port numbers that the core assigned to the claimed fault inputs.
+// ioports_enumerate() is not used here since it does not resolve the port number of claimed external
+// ports correctly (it maps the pin id instead of the port number), so all port numbers are scanned.
+static void find_fault_ports (void)
 {
-    uint_fast8_t idx;
+    xbar_t *info;
+    uint_fast8_t idx, port = N_AUX_DIN_MAX;
 
-    if(properties->cap.external && xbar_is_motor_fault_in(properties->function)) {
-        for(idx = 0; idx < fault_signals.n_pins; idx++) {
-            if(fault_signals.motor[idx].pin.pin == properties->pin)
-                fault_signals.motor[idx].port = port;
+    do {
+        if((info = hal.port.get_pin_info(Port_Digital, Port_Input, --port)) && info->cap.external && xbar_is_motor_fault_in(info->function)) {
+            for(idx = 0; idx < fault_signals.n_pins; idx++) {
+                if(fault_signals.motor[idx].pin.pin == info->pin)
+                    fault_signals.motor[idx].port = port;
+            }
         }
-    }
-
-    return false; // continue enumeration
+    } while(port);
 }
 
 static stepper_status_t getDriverStatus (bool reset)
@@ -145,11 +149,12 @@ static void motor_faults_init (void)
 
     if((hal.signals_cap.motor_fault = !!settings.motor_fault_enable.value && fault_signals.n_pins)) {
 
-        ioports_enumerate(Port_Digital, Port_Input, (pin_cap_t){ .external = On }, find_fault_port, NULL);
+        find_fault_ports();
 
         for(idx = 0; idx < fault_signals.n_pins; idx++) {
-            if(fault_signals.motor[idx].port != IOPORT_UNASSIGNED)
-                ioport_enable_irq(fault_signals.motor[idx].port, IRQ_Mode_Change, onMotorFaultChanged);
+            if(fault_signals.motor[idx].port == IOPORT_UNASSIGNED ||
+                !ioport_enable_irq(fault_signals.motor[idx].port, IRQ_Mode_Change, onMotorFaultChanged))
+                task_run_on_startup(report_warning, "FlexiHAL2350: failed to enable motor fault interrupt!");
         }
 
         hal.stepper.status = getDriverStatus;
