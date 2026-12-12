@@ -46,6 +46,8 @@
 
 #include <string.h>
 
+#include "i2c.h"
+
 #include "grbl/hal.h"
 #include "grbl/task.h"
 #include "grbl/report.h"
@@ -77,6 +79,7 @@ static uint32_t last_tx_ok = 0;
 // Diagnostics, shown by $I.
 static struct {
     uint32_t strobes, frames_rd, bytes_rd, rd_errors, frames_wr, bytes_wr, wr_nacks, wr_drops;
+    int rd_last_err, wr_last_err;
 } stats = {0};
 
 static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_realtime_command;
@@ -198,6 +201,7 @@ static bool read_frame (bool *more)
 
     if(!i2c_receive(I2C_STREAM_ADDRESS, frame, sizeof(frame), true)) {
         stats.rd_errors++;
+        stats.rd_last_err = i2c_get_last_result();
         connected = false;
         return false;
     }
@@ -301,6 +305,7 @@ static bool write_frame (void)
 
     if(!i2c_send(I2C_STREAM_ADDRESS, frame, count + 1, true)) {
         stats.wr_nacks++;
+        stats.wr_last_err = i2c_get_last_result();
         // Device busy (NACK): keep the data and retry shortly, unless it has
         // not accepted anything for a while or is already known to be absent.
         if(!connected || hal.get_elapsed_ticks() - last_tx_ok > I2C_STREAM_TX_TIMEOUT_MS) {
@@ -399,7 +404,7 @@ static void onReportOptions (bool newopt)
     on_report_options(newopt);
 
     if(!newopt) {
-        report_plugin("I2C stream", "0.02");
+        report_plugin("I2C stream", "0.03");
 
         hal.stream.write("[I2C STREAM:");
         hal.stream.write(connected ? "conn" : "noconn");
@@ -408,9 +413,11 @@ static void onReportOptions (bool newopt)
         hal.stream.write(",rd="); hal.stream.write(uitoa(stats.frames_rd));
         hal.stream.write("/"); hal.stream.write(uitoa(stats.bytes_rd));
         hal.stream.write(",rderr="); hal.stream.write(uitoa(stats.rd_errors));
+        hal.stream.write("("); hal.stream.write(stats.rd_last_err < 0 ? "-" : ""); hal.stream.write(uitoa(stats.rd_last_err < 0 ? -stats.rd_last_err : stats.rd_last_err)); hal.stream.write(")");
         hal.stream.write(",wr="); hal.stream.write(uitoa(stats.frames_wr));
         hal.stream.write("/"); hal.stream.write(uitoa(stats.bytes_wr));
         hal.stream.write(",wrnack="); hal.stream.write(uitoa(stats.wr_nacks));
+        hal.stream.write("("); hal.stream.write(stats.wr_last_err < 0 ? "-" : ""); hal.stream.write(uitoa(stats.wr_last_err < 0 ? -stats.wr_last_err : stats.wr_last_err)); hal.stream.write(")");
         hal.stream.write(",wrdrop="); hal.stream.write(uitoa(stats.wr_drops));
         hal.stream.write(",txq="); hal.stream.write(uitoa(i2cTxCount()));
         hal.stream.write("]" ASCII_EOL);
@@ -442,18 +449,19 @@ bool i2c_stream_init (void)
     if(!(i2c_start().ok && hal.irq_claim && hal.irq_claim(IRQ_I2C_Strobe, 0, i2c_strobe_handler)))
         return false;
 
-    // The device may be powered later (pendant bridge), so register even if it does not answer now.
-    connected = i2c_probe(I2C_STREAM_ADDRESS);
-    last_tx_ok = hal.get_elapsed_ticks();
-
     on_report_options = grbl.on_report_options;
     grbl.on_report_options = onReportOptions;
 
+    last_tx_ok = hal.get_elapsed_ticks();
+
+    // The device may be powered later (pendant bridge), so register even if it does not answer now.
     hal.driver_cap.mpg_mode = stream_mpg_register(&stream, false, stream_mpg_check_enable);
 
-    // The strobe may already have been asserted before the IRQ was claimed:
-    // read once, MORE chains any further frames.
-    if(connected)
+    // Probe with a whole frame, after registering so that any data in it is routed to the MPG stream.
+    // A short read would leave the rest of the frame in the device's FIFO. MORE chains further frames,
+    // the strobe may already have been asserted before the IRQ was claimed.
+    bool more;
+    if((connected = read_frame(&more)) && more)
         schedule_read();
 
     return hal.driver_cap.mpg_mode;

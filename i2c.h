@@ -24,6 +24,8 @@
 #include "driver.h"
 #include "grbl/plugins.h"
 
+int i2c_get_last_result (void); // last blocking transfer: byte count or pico-sdk error code
+
 #if TRINAMIC_ENABLE == 2130 && TRINAMIC_I2C
 
 #include "trinamic\trinamic2130.h"

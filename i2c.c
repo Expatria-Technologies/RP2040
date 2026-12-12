@@ -106,14 +106,22 @@ static bool wait_bus_idle (void)
     return true;
 }
 
+static int last_result = 0;
+
 static inline int i2c_read_tmo (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool nostop)
 {
-    return i2c_read_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
+    return (last_result = i2c_read_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size)));
 }
 
 static inline int i2c_write_tmo (uint_fast16_t i2cAddr, const uint8_t *buf, size_t size, bool nostop)
 {
-    return i2c_write_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
+    return (last_result = i2c_write_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size)));
+}
+
+// Result of the last blocking transfer: byte count, or a pico-sdk error code (PICO_ERROR_GENERIC = -1: NACK/abort, PICO_ERROR_TIMEOUT = -2).
+int i2c_get_last_result (void)
+{
+    return last_result;
 }
 
 static void i2c_cfg_pin (uint8_t gpio)
