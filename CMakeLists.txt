@@ -46,7 +46,6 @@ include(trinamic/CMakeLists.txt)
 include(spindle/CMakeLists.txt)
 include(sdcard/CMakeLists.txt)
 include(keypad/CMakeLists.txt)
-include(i2c_stream/CMakeLists.txt)
 include(eeprom/CMakeLists.txt)
 include(fans/CMakeLists.txt)
 include(bluetooth/CMakeLists.txt)
@@ -71,6 +70,7 @@ if(AddMyPlugin)
     driver_spindles.c
     flash.c
     i2c.c
+    i2c_stream.c
     spi.c
     thcad2.c
     sr16_out.c
@@ -97,6 +97,7 @@ else()
     driver_spindles.c
     flash.c
     i2c.c
+    i2c_stream.c
     spi.c
     thcad2.c
     sr16_out.c
@@ -235,7 +236,6 @@ target_link_libraries(grblHAL PRIVATE
  trinamic
  spindle
  keypad
- i2c_stream
  fans
  laser
  bluetooth
