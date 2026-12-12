@@ -64,6 +64,7 @@
 
 #define I2C_STREAM_NACK_RETRY_MS    2       // retry a write the device NACKed (its receive buffer was full)
 #define I2C_STREAM_TX_TIMEOUT_MS    500     // drop output after this long without a successful write
+#define I2C_STREAM_RD_RETRY_MS      5       // retry a failed read while the strobe is still asserted
 
 static stream_rx_buffer_t rxbuf = {0};
 static stream_tx_buffer_t txbuf = {0};
@@ -72,6 +73,11 @@ static volatile bool strobe_asserted = false;
 static volatile bool read_scheduled = false;
 static bool rx_disabled = false, rx_blocked = false, write_scheduled = false, connected = false, busy = false;
 static uint32_t last_tx_ok = 0;
+
+// Diagnostics, shown by $I.
+static struct {
+    uint32_t strobes, frames_rd, bytes_rd, rd_errors, frames_wr, bytes_wr, wr_nacks, wr_drops;
+} stats = {0};
 
 static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_realtime_command;
 static on_report_options_ptr on_report_options;
@@ -191,6 +197,7 @@ static bool read_frame (bool *more)
     *more = false;
 
     if(!i2c_receive(I2C_STREAM_ADDRESS, frame, sizeof(frame), true)) {
+        stats.rd_errors++;
         connected = false;
         return false;
     }
@@ -201,6 +208,9 @@ static bool read_frame (bool *more)
 
     if(count > I2C_STREAM_MAX_DATA)
         count = I2C_STREAM_MAX_DATA;
+
+    stats.frames_rd++;
+    stats.bytes_rd += count;
 
     for(idx = 1; idx <= count; idx++)
         rx_add(frame[idx]);
@@ -282,9 +292,11 @@ static bool write_frame (void)
     frame[0] = count;
 
     if(!i2c_send(I2C_STREAM_ADDRESS, frame, count + 1, true)) {
+        stats.wr_nacks++;
         // Device busy (NACK): keep the data and retry shortly, unless it has
         // not accepted anything for a while or is already known to be absent.
         if(!connected || hal.get_elapsed_ticks() - last_tx_ok > I2C_STREAM_TX_TIMEOUT_MS) {
+            stats.wr_drops += BUFCOUNT(txbuf.head, txbuf.tail, TX_BUFFER_SIZE);
             txbuf.tail = txbuf.head;
             connected = false;
         }
@@ -292,6 +304,8 @@ static bool write_frame (void)
     }
 
     txbuf.tail = tail;
+    stats.frames_wr++;
+    stats.bytes_wr += count;
     last_tx_ok = hal.get_elapsed_ticks();
     connected = true;
 
@@ -350,12 +364,19 @@ static void read_task (void *data)
 
     if(ok && (more || strobe_asserted))
         schedule_read();
+    else if(!ok && strobe_asserted && !read_scheduled) {
+        // The strobe is level-held, no new edge will come: retry the failed read shortly.
+        read_scheduled = true;
+        task_add_delayed(read_task, NULL, I2C_STREAM_RD_RETRY_MS);
+    }
 }
 
 ISR_CODE static bool ISR_FUNC(i2c_strobe_handler)(uint_fast8_t id, bool asserted)
 {
-    if((strobe_asserted = asserted))
+    if((strobe_asserted = asserted)) {
+        stats.strobes++;
         schedule_read();
+    }
 
     return true;
 }
@@ -369,8 +390,23 @@ static void onReportOptions (bool newopt)
 {
     on_report_options(newopt);
 
-    if(!newopt)
-        report_plugin("I2C stream", "0.01");
+    if(!newopt) {
+        report_plugin("I2C stream", "0.02");
+
+        hal.stream.write("[I2C STREAM:");
+        hal.stream.write(connected ? "conn" : "noconn");
+        hal.stream.write(strobe_asserted ? ",strobe" : ",nostrobe");
+        hal.stream.write(",strobes="); hal.stream.write(uitoa(stats.strobes));
+        hal.stream.write(",rd="); hal.stream.write(uitoa(stats.frames_rd));
+        hal.stream.write("/"); hal.stream.write(uitoa(stats.bytes_rd));
+        hal.stream.write(",rderr="); hal.stream.write(uitoa(stats.rd_errors));
+        hal.stream.write(",wr="); hal.stream.write(uitoa(stats.frames_wr));
+        hal.stream.write("/"); hal.stream.write(uitoa(stats.bytes_wr));
+        hal.stream.write(",wrnack="); hal.stream.write(uitoa(stats.wr_nacks));
+        hal.stream.write(",wrdrop="); hal.stream.write(uitoa(stats.wr_drops));
+        hal.stream.write(",txq="); hal.stream.write(uitoa(i2cTxCount()));
+        hal.stream.write("]" ASCII_EOL);
+    }
 }
 
 bool i2c_stream_init (void)
