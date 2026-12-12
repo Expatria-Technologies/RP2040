@@ -86,7 +86,6 @@ static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_
 static on_report_options_ptr on_report_options;
 
 static void read_task (void *data);
-static void i2cWriteS (const char *s);
 static void write_task (void *data);
 
 static void schedule_read (void)
@@ -180,7 +179,7 @@ static enqueue_realtime_command_ptr i2cSetRtHandler (enqueue_realtime_command_pt
     return prev;
 }
 
-static void rx_put (uint8_t c)
+static void rx_add (uint8_t c)
 {
     if(!enqueue_realtime_command(c)) {
         uint_fast16_t next_head = BUFNEXT(rxbuf.head, rxbuf);
@@ -190,91 +189,6 @@ static void rx_put (uint8_t c)
             rxbuf.data[rxbuf.head] = c;
             rxbuf.head = next_head;
         }
-    }
-}
-
-// ---- Jog lines outside MPG mode ----
-//
-// Outside MPG mode core refuses $J= from the MPG stream (error 78, $J is not allow_redirect).
-// Jog lines are caught here and queued with grbl.enqueue_gcode(), the same way the keypad
-// plugin jogs: core runs them at a safe point, only when Idle, Jogging or in Alarm.
-// Everything else is passed on unchanged, realtime characters immediately.
-
-static struct {
-    enum { Line_Start = 0, Line_Prefix, Line_Pass, Line_Jog } state;
-    uint_fast16_t len;
-    char data[LINE_BUFFER_SIZE];
-} jog = {0};
-
-static inline bool is_realtime (uint8_t c)
-{
-    return c >= 0x80 || c < ' ' || c == CMD_STATUS_REPORT_LEGACY || c == CMD_CYCLE_START_LEGACY || c == CMD_FEED_HOLD_LEGACY;
-}
-
-static void jog_submit (void)
-{
-    jog.data[jog.len] = '\0';
-    jog.data[1] = 'J';
-
-    if(jog.len >= sizeof(jog.data) - 1) {
-        i2cWriteS("error:");
-        i2cWriteS(uitoa(Status_Overflow));
-        i2cWriteS(ASCII_EOL);
-    } else if(grbl.enqueue_gcode(jog.data))
-        i2cWriteS("ok" ASCII_EOL);
-    else {
-        i2cWriteS("error:");
-        i2cWriteS(uitoa(Status_IdleError));
-        i2cWriteS(ASCII_EOL);
-    }
-}
-
-static void rx_add (uint8_t c)
-{
-    if(sys.mpg_mode) {                      // Primary input: core handles $J= itself.
-        jog.state = Line_Start;
-        jog.len = 0;
-        rx_put(c);
-        return;
-    }
-
-    if(c == ASCII_CR || c == ASCII_LF) {
-        if(jog.state == Line_Jog)
-            jog_submit();
-        else {
-            if(jog.state == Line_Prefix)    // An unfinished "$J" prefix, pass it on.
-                for(uint_fast16_t idx = 0; idx < jog.len; idx++)
-                    rx_put(jog.data[idx]);
-            rx_put(c);
-        }
-        jog.state = Line_Start;
-        jog.len = 0;
-        return;
-    }
-
-    if(jog.state == Line_Pass || is_realtime(c)) {
-        rx_put(c);
-        return;
-    }
-
-    if(jog.state == Line_Jog) {
-        if(jog.len < sizeof(jog.data) - 1)
-            jog.data[jog.len++] = c;
-        return;
-    }
-
-    // Line_Start or Line_Prefix: match "$J=" (J in either case).
-    static const char prefix[] = "$J=";
-
-    jog.data[jog.len++] = c;
-
-    if(CAPS(c) == prefix[jog.len - 1])
-        jog.state = jog.len == 3 ? Line_Jog : Line_Prefix;
-    else {
-        for(uint_fast16_t idx = 0; idx < jog.len; idx++)
-            rx_put(jog.data[idx]);
-        jog.len = 0;
-        jog.state = Line_Pass;
     }
 }
 
@@ -490,7 +404,7 @@ static void onReportOptions (bool newopt)
     on_report_options(newopt);
 
     if(!newopt) {
-        report_plugin("I2C stream", "0.04");
+        report_plugin("I2C stream", "0.03");
 
         hal.stream.write("[I2C STREAM:");
         hal.stream.write(connected ? "conn" : "noconn");
