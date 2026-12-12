@@ -230,6 +230,9 @@
 #define I2C_PORT                1
 #define I2C_SDA                 6    
 #define I2C_SCL                 7
+#ifndef I2C_CLOCK
+#define I2C_CLOCK               400000UL // Fast mode, shortens the FlexGPIO firmware load to about 1 s
+#endif
 #endif
 
 // UART 0 (MODBUS)
