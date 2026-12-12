@@ -49,3 +49,6 @@
 [submodule "i2c_stream"]
 	path = i2c_stream
 	url = https://github.com/Expatria-Technologies/plugin_I2C_IOStream
+[submodule "i2c_iostream"]
+	path = i2c_iostream
+	url = git@github.com:Expatria-Technologies/plugin_I2C_IOStream.git

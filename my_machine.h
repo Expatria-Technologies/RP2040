@@ -40,6 +40,7 @@
 //#define BOARD_GENERIC_4AXIS
 //#define BOARD_GENERIC_8AXIS
 //#define BOARD_MY_MACHINE      // Add my_machine_map.h before enabling this!
+#define BOARD_FLEXIHAL2350
 
 // Configuration
 // Uncomment to enable.
@@ -69,17 +70,17 @@
 //#define WEBUI_ENABLE            3 // Enable ESP3D-WEBUI plugin along with networking and SD card plugins. Requires WiFi enabled.
 //#define WEBUI_AUTH_ENABLE       1 // Enable ESP3D-WEBUI authentication.
 //#define WEBUI_INFLASH           0 // Uncomment to store WebUI files on SD card instead of in flash (littlefs).
-//#define SDCARD_ENABLE           2 // Run gcode programs from SD card. Set to 2 to enable YModem upload.
+#define SDCARD_ENABLE           2 // Run gcode programs from SD card. Set to 2 to enable YModem upload.
 //#define MPG_ENABLE              2 // Enable MPG interface. Requires a serial stream and means to switch between normal and MPG mode.
                                     // 1: Mode switching is by handshake pin.
                                     // 2: Mode switching is by the CMD_MPG_MODE_TOGGLE (0x8B) command character.
 //#define KEYPAD_ENABLE           1 // 1: uses a I2C keypad for input.
                                     // 2: uses a serial stream for input. If MPG_ENABLE is set > 0 the serial stream is shared with the MPG.
-//#define I2C_STREAM_ENABLE       1 // I2C device stream (e.g. pendant I2C/ESP-NOW bridge) registered as the MPG stream, mode switching by 0x8B.
+#define I2C_STREAM_ENABLE       1 // I2C device stream (e.g. pendant I2C/ESP-NOW bridge) registered as the MPG stream, mode switching by 0x8B.
                                     // The device raises the I2C strobe (KPSTR) when it has data: requires I2C_STROBE_ENABLE 1.
                                     // Cannot be combined with MPG_ENABLE or KEYPAD_ENABLE 1.
-//#define I2C_STREAM_ADDRESS   0x4A // 7-bit I2C address of the stream device.
-//#define I2C_STROBE_ENABLE       1 // I2C strobe (KPSTR) input, pin assigned by the board map. Required by I2C_STREAM_ENABLE.
+#define I2C_STREAM_ADDRESS   0x4A // 7-bit I2C address of the stream device.
+#define I2C_STROBE_ENABLE       1 // I2C strobe (KPSTR) input, pin assigned by the board map. Required by I2C_STREAM_ENABLE.
 //#define DISPLAY_ENABLE          9 // Set to 9 for I2C display protocol, 17 for I2C LED protocol.
 //#define ODOMETER_ENABLE         1 // Odometer plugin.
 //#define PLASMA_ENABLE           1 // Plasma (THC) plugin. To be completed.
