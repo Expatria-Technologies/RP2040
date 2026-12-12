@@ -238,13 +238,21 @@ static bool i2cPutC (const uint8_t c)
 {
     uint_fast16_t next_head = BUFNEXT(txbuf.head, txbuf);
 
+    static bool blocking = false;
+
     while(txbuf.tail == next_head) {        // Buffer full, block until space is available...
-        if(!connected)                      // ...unless nobody is listening.
+        // ...unless nobody is listening, or we are called from within an I2C transfer or
+        // from a task run by an outer blocking wait: waiting there would recurse without bound.
+        if(!connected || busy || blocking)
             return false;
-        if(!busy)                           // Not called from within an I2C transfer:
-            write_task(NULL);               // flush a frame now.
-        if(txbuf.tail == next_head && !hal.stream_blocking_callback())
-            return false;
+        write_task(NULL);                   // Flush a frame now.
+        if(txbuf.tail == next_head) {
+            blocking = true;
+            bool ok = hal.stream_blocking_callback();
+            blocking = false;
+            if(!ok)
+                return false;
+        }
     }
 
     if(txbuf.tail == txbuf.head)            // Restart the no-ACK timeout when output starts.
