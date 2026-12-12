@@ -75,6 +75,11 @@
                                     // 2: Mode switching is by the CMD_MPG_MODE_TOGGLE (0x8B) command character.
 //#define KEYPAD_ENABLE           1 // 1: uses a I2C keypad for input.
                                     // 2: uses a serial stream for input. If MPG_ENABLE is set > 0 the serial stream is shared with the MPG.
+//#define I2C_STREAM_ENABLE       1 // I2C device stream (e.g. pendant I2C/ESP-NOW bridge) registered as the MPG stream, mode switching by 0x8B.
+                                    // The device raises the I2C strobe (KPSTR) when it has data: requires I2C_STROBE_ENABLE 1.
+                                    // Cannot be combined with MPG_ENABLE or KEYPAD_ENABLE 1.
+//#define I2C_STREAM_ADDRESS   0x4A // 7-bit I2C address of the stream device.
+//#define I2C_STROBE_ENABLE       1 // I2C strobe (KPSTR) input, pin assigned by the board map. Required by I2C_STREAM_ENABLE.
 //#define DISPLAY_ENABLE          9 // Set to 9 for I2C display protocol, 17 for I2C LED protocol.
 //#define ODOMETER_ENABLE         1 // Odometer plugin.
 //#define PLASMA_ENABLE           1 // Plasma (THC) plugin. To be completed.
