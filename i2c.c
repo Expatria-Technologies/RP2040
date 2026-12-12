@@ -33,6 +33,13 @@
 #define MAX_PAGE_SIZE 64
 #define I2C_MAX_TSIZE 256
 
+#ifndef I2C_CLOCK
+#define I2C_CLOCK 100000UL
+#endif
+
+// Generous per transfer timeout: ~90 us per byte at 100 kHz plus margin for clock stretching.
+#define I2C_TIMEOUT_US(bytes) (1000 + (bytes) * 100)
+
 #define I2CN_PORT(port) I2Cn(port)
 #define I2Cn(port) i2c##port
 #define I2CN_IRQ(port) I2Cirq(port)
@@ -88,6 +95,27 @@ void i2c_irq_handler(void)
         irq_set_enabled(QI2C_IRQ, false);
 }
 
+// Wait for any non-blocking (DMA) transfer to complete before using the bus.
+static bool wait_bus_idle (void)
+{
+    while(tx.busy) {
+        if(!hal.stream_blocking_callback())
+            return false;
+    }
+
+    return true;
+}
+
+static inline int i2c_read_tmo (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool nostop)
+{
+    return i2c_read_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
+}
+
+static inline int i2c_write_tmo (uint_fast16_t i2cAddr, const uint8_t *buf, size_t size, bool nostop)
+{
+    return i2c_write_timeout_us(QI2C_PORT, i2cAddr, buf, size, nostop, I2C_TIMEOUT_US(size));
+}
+
 static void i2c_cfg_pin (uint8_t gpio)
 {
     gpio_set_function(gpio, GPIO_FUNC_I2C);
@@ -105,7 +133,7 @@ i2c_cap_t i2c_start (void)
 
     i2c_cfg_pin(I2C_SDA);
     i2c_cfg_pin(I2C_SCL);
-    i2c_init(QI2C_PORT, 100000UL);
+    i2c_init(QI2C_PORT, I2C_CLOCK);
 
     static const periph_pin_t scl = {
         .function = Output_SCK,
@@ -138,30 +166,26 @@ i2c_cap_t i2c_start (void)
 
 bool i2c_probe (uint_fast16_t i2cAddr)
 {
-    char buf = '\0';
+    uint8_t buf = 0;
 
-    return i2c_read_blocking(QI2C_PORT, i2cAddr, &buf, 1, false) != PICO_ERROR_GENERIC;
+    return wait_bus_idle() && i2c_read_tmo(i2cAddr, &buf, 1, false) == 1;
 }
 
-// TODO: add timeout handling
 bool i2c_receive (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool block)
 {
-    return i2c_read_blocking(QI2C_PORT, i2cAddr, buf, size, false) != PICO_ERROR_GENERIC;
+    return wait_bus_idle() && i2c_read_tmo(i2cAddr, buf, size, false) == (int)size;
 }
 
-// TODO: add timeout handling
 bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
 {
     bool ok;
 
     if((ok = block || tx.channel == -1)) {
  
-        while(tx.busy) {
-            if(!hal.stream_blocking_callback())
-                return false;
-        }
+        if(!wait_bus_idle())
+            return false;
 
-        ok = i2c_write_blocking(QI2C_PORT, i2cAddr, buf, bytes, false) == bytes;
+        ok = i2c_write_tmo(i2cAddr, buf, bytes, false) == (int)bytes;
 
     } else {
 
@@ -203,9 +227,7 @@ bool i2c_get_keycode (uint_fast16_t i2cAddr, keycode_callback_ptr callback)
     keycode = 0;
     keypad_callback = callback;
 
-    dma_channel_wait_for_finish_blocking(tx.channel);
-
-    if(i2c_read_blocking(QI2C_PORT, i2cAddr, &c, 1, false) == 1)
+    if(wait_bus_idle() && i2c_read_tmo(i2cAddr, &c, 1, false) == 1)
         keypad_callback(c);
 
     return true;
@@ -223,15 +245,18 @@ bool i2c_transfer (i2c_transfer_t *i2c, bool read)
     } else
         txbuf[0] = i2c->word_addr;
 
+    if(!wait_bus_idle())
+        return false;
+
     if(read) {
-        i2c_write_blocking(QI2C_PORT, i2c->address, txbuf, i2c->word_addr_bytes, true);
-        ok = i2c_read_blocking(QI2C_PORT, i2c->address, i2c->data, i2c->count, false) != PICO_ERROR_GENERIC;
-    } else if((ok = i2c->count + i2c->word_addr_bytes) <= sizeof(txbuf)) {
+        ok = i2c_write_tmo(i2c->address, txbuf, i2c->word_addr_bytes, true) == (int)i2c->word_addr_bytes &&
+              i2c_read_tmo(i2c->address, i2c->data, i2c->count, false) == (int)i2c->count;
+    } else if((ok = i2c->count + i2c->word_addr_bytes <= sizeof(txbuf))) {
         memcpy(&txbuf[i2c->word_addr_bytes], i2c->data, i2c->count);
         if(i2c->no_block)
-            ok = i2c_send(i2c->address, txbuf, i2c->count + i2c->word_addr_bytes, false) != PICO_ERROR_GENERIC;
+            ok = i2c_send(i2c->address, txbuf, i2c->count + i2c->word_addr_bytes, false);
         else
-            ok = i2c_write_blocking(QI2C_PORT, i2c->address, txbuf, i2c->count + i2c->word_addr_bytes, false) != PICO_ERROR_GENERIC;
+            ok = i2c_write_tmo(i2c->address, txbuf, i2c->count + i2c->word_addr_bytes, false) == (int)(i2c->count + i2c->word_addr_bytes);
     }
 
     return ok;
