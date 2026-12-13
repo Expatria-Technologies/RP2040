@@ -25,6 +25,8 @@
 
 #if defined(BOARD_FLEXIHAL2350)
 
+#include <string.h>
+
 #include "grbl/hal.h"
 #include "grbl/task.h"
 #include "grbl/state_machine.h"
@@ -110,9 +112,26 @@ static stepper_state_t get_motor_faults (void)
 
 // Runs FLEXIHAL_FAULT_CONFIRM_MS after a fault input changed: re-reads the expander inputs over I2C
 // and raises the motor fault only if it is still active.
+// DEBUG (hardware test only)
+static void dbg_msg (const char *a, uint32_t v1, const char *b, uint32_t v2, const char *c, uint32_t v3)
+{
+    static char buf[100];
+
+    strcpy(buf, "FAULTDBG ");
+    strcat(buf, a); strcat(buf, uitoa(v1));
+    strcat(buf, b); strcat(buf, uitoa(v2));
+    strcat(buf, c); strcat(buf, uitoa(v3));
+    report_message(buf, Message_Plain);
+}
+
 static void confirm_motor_fault (void *data)
 {
-    if(flexgpio_read_inputs() && get_motor_faults().state && !(state_get() & (STATE_ALARM|STATE_ESTOP))) {
+    bool rd = flexgpio_read_inputs();
+    stepper_state_t f = get_motor_faults();
+
+    dbg_msg("confirm read=", rd, " faults=", f.state, " state=", state_get());
+
+    if(rd && f.state && !(state_get() & (STATE_ALARM|STATE_ESTOP))) {
         control_signals_t signals = hal_control_get_state();
         signals.motor_fault = On;
         hal.control.interrupt_callback(signals);
@@ -124,6 +143,8 @@ static void confirm_motor_fault (void *data)
 // Called in foreground context by the FlexGPIO plugin when a motor fault input changes state.
 static void onMotorFaultChanged (uint8_t port, bool state)
 {
+    dbg_msg("irq port=", port, " state=", state, " pending=", fault_confirm_pending);
+
     if(!fault_confirm_pending && settings.motor_fault_enable.mask)
         fault_confirm_pending = task_add_delayed(confirm_motor_fault, NULL, FLEXIHAL_FAULT_CONFIRM_MS);
 }
@@ -164,9 +185,25 @@ static control_signals_t getControlState (void)
     return state;
 }
 
+static void dbg_report_faults (void *data)
+{
+    uint_fast8_t idx;
+    xbar_t *info;
+
+    dbg_msg("n_pins=", fault_signals.n_pins, " enable=", settings.motor_fault_enable.mask, " invert=", settings.motor_fault_invert.mask);
+
+    for(idx = 0; idx < fault_signals.n_pins; idx++) {
+        dbg_msg("axis=", fault_signals.motor[idx].axis, " pin=", fault_signals.motor[idx].pin.pin, " port=", fault_signals.motor[idx].port);
+        if(fault_signals.motor[idx].port != IOPORT_UNASSIGNED && (info = hal.port.get_pin_info(Port_Digital, Port_Input, fault_signals.motor[idx].port)))
+            dbg_msg(" -> fn=", info->function, " pin=", info->pin, " ext=", info->cap.external);
+    }
+}
+
 static void motor_faults_init (void)
 {
     uint_fast8_t idx;
+
+    task_run_on_startup(dbg_report_faults, NULL);
 
     if((hal.signals_cap.motor_fault = !!settings.motor_fault_enable.value && fault_signals.n_pins)) {
 
