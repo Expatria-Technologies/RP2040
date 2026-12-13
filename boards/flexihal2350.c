@@ -168,7 +168,9 @@ static void motor_faults_init (void)
 {
     uint_fast8_t idx;
 
-    if((hal.signals_cap.motor_fault = !!settings.motor_fault_enable.value && fault_signals.n_pins)) {
+    // The fault interrupts and handlers are always installed when the board has fault inputs, $744 and $745
+    // are checked when a fault is evaluated so that changes take effect without a reboot.
+    if((hal.signals_cap.motor_fault = fault_signals.n_pins != 0)) {
 
         find_fault_ports();
 
