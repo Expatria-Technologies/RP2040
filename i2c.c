@@ -64,7 +64,8 @@ typedef struct
 {
     size_t len;
     int channel;
-    bool busy;
+    volatile bool busy;                 // A non-blocking (DMA) write is on the bus.
+    volatile i2c_tx_result_t result;    // Outcome of the last non-blocking write.
     i2c_hw_t *port;
     i2c_data_t payload[I2C_MAX_TSIZE];
 } i2c_trans_t;
@@ -82,13 +83,18 @@ void i2c_irq_handler(void)
 
         if(tx.busy) {
             dma_channel_abort(tx.channel);
+            tx.result = I2C_TxResult_Failed;    // NACK or arbitration lost.
             tx.busy = false;
         }
     }
 
     if(event & I2C_IC_INTR_STAT_R_STOP_DET_BITS) {
         tx.port->clr_stop_det;
-        tx.busy = false;
+        if(tx.busy) {
+            if(tx.result == I2C_TxResult_Pending)
+                tx.result = I2C_TxResult_OK;
+            tx.busy = false;
+        }
     }
 
     if(!tx.busy)
@@ -180,7 +186,11 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
 {
     bool ok;
 
-    if((ok = block || tx.channel == -1)) {
+    if(bytes == 0)
+        return false;
+
+    // Writes that do not fit the DMA buffer are sent blocking.
+    if((ok = block || tx.channel == -1 || bytes > I2C_MAX_TSIZE)) {
  
         if(!wait_bus_idle())
             return false;
@@ -189,7 +199,8 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
 
     } else {
 
-        if(tx.busy)
+        // Wait for a previous non-blocking write rather than dropping this one.
+        if(!wait_bus_idle())
             return false;
 
         uint16_t *data = &tx.payload[0].value;
@@ -206,6 +217,13 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
         tx.port->tar = i2cAddr;
         tx.port->enable = 1;
 
+        // Clear STOP/abort events left over from earlier (blocking) transfers,
+        // they would otherwise end this transfer as soon as the interrupt is enabled.
+        tx.port->clr_intr;
+
+        tx.result = I2C_TxResult_Pending;
+        tx.busy = true;
+
         dma_channel_config cfg = dma_channel_get_default_config(tx.channel);
         channel_config_set_read_increment(&cfg, true);
         channel_config_set_write_increment(&cfg, false);
@@ -219,6 +237,13 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
     }
 
     return ok;
+}
+
+// Outcome of the last non-blocking write: pending while it is on the bus,
+// failed if it was not acknowledged.
+i2c_tx_result_t i2c_tx_result (void)
+{
+    return tx.result;
 }
 
 bool i2c_get_keycode (uint_fast16_t i2cAddr, keycode_callback_ptr callback)
