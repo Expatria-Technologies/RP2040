@@ -64,7 +64,7 @@ typedef struct
 {
     size_t len;
     int channel;
-    volatile bool busy;
+    bool busy;
     i2c_hw_t *port;
     i2c_data_t payload[I2C_MAX_TSIZE];
 } i2c_trans_t;
@@ -93,17 +93,6 @@ void i2c_irq_handler(void)
 
     if(!tx.busy)
         irq_set_enabled(QI2C_IRQ, false);
-}
-
-// Wait for any non-blocking (DMA) transfer to complete before using the bus.
-static bool wait_bus_idle (void)
-{
-    while(tx.busy) {
-        if(!hal.stream_blocking_callback())
-            return false;
-    }
-
-    return true;
 }
 
 static inline int i2c_read_tmo (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool nostop)
@@ -168,12 +157,12 @@ bool i2c_probe (uint_fast16_t i2cAddr)
 {
     uint8_t buf = 0;
 
-    return wait_bus_idle() && i2c_read_tmo(i2cAddr, &buf, 1, false) == 1;
+    return i2c_read_tmo(i2cAddr, &buf, 1, false) == 1;
 }
 
 bool i2c_receive (uint_fast16_t i2cAddr, uint8_t *buf, size_t size, bool block)
 {
-    return wait_bus_idle() && i2c_read_tmo(i2cAddr, buf, size, false) == (int)size;
+    return i2c_read_tmo(i2cAddr, buf, size, false) == (int)size;
 }
 
 bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
@@ -182,8 +171,10 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
 
     if((ok = block || tx.channel == -1)) {
  
-        if(!wait_bus_idle())
-            return false;
+        while(tx.busy) {
+            if(!hal.stream_blocking_callback())
+                return false;
+        }
 
         ok = i2c_write_tmo(i2cAddr, buf, bytes, false) == (int)bytes;
 
@@ -205,8 +196,6 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
         tx.port->enable = 0;
         tx.port->tar = i2cAddr;
         tx.port->enable = 1;
-        tx.port->clr_intr;  // clear any stale STOP/abort flags from a previous blocking transfer
-        tx.busy = true;     // cleared by the interrupt handler on STOP or abort
 
         dma_channel_config cfg = dma_channel_get_default_config(tx.channel);
         channel_config_set_read_increment(&cfg, true);
@@ -229,7 +218,9 @@ bool i2c_get_keycode (uint_fast16_t i2cAddr, keycode_callback_ptr callback)
     keycode = 0;
     keypad_callback = callback;
 
-    if(wait_bus_idle() && i2c_read_tmo(i2cAddr, &c, 1, false) == 1)
+    dma_channel_wait_for_finish_blocking(tx.channel);
+
+    if(i2c_read_tmo(i2cAddr, &c, 1, false) == 1)
         keypad_callback(c);
 
     return true;
@@ -246,9 +237,6 @@ bool i2c_transfer (i2c_transfer_t *i2c, bool read)
         txbuf[1] = i2c->word_addr & 0xFF;
     } else
         txbuf[0] = i2c->word_addr;
-
-    if(!wait_bus_idle())
-        return false;
 
     if(read) {
         ok = i2c_write_tmo(i2c->address, txbuf, i2c->word_addr_bytes, true) == (int)i2c->word_addr_bytes &&
