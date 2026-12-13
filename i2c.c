@@ -64,7 +64,7 @@ typedef struct
 {
     size_t len;
     int channel;
-    bool busy;
+    volatile bool busy;
     i2c_hw_t *port;
     i2c_data_t payload[I2C_MAX_TSIZE];
 } i2c_trans_t;
@@ -205,6 +205,8 @@ bool i2c_send (uint_fast16_t i2cAddr, uint8_t *buf, size_t bytes, bool block)
         tx.port->enable = 0;
         tx.port->tar = i2cAddr;
         tx.port->enable = 1;
+        tx.port->clr_intr;  // clear any stale STOP/abort flags from a previous blocking transfer
+        tx.busy = true;     // cleared by the interrupt handler on STOP or abort
 
         dma_channel_config cfg = dma_channel_get_default_config(tx.channel);
         channel_config_set_read_increment(&cfg, true);

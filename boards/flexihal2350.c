@@ -30,9 +30,10 @@
 #include "grbl/state_machine.h"
 #include "grbl/pin_bits_masks.h"
 
-#include "flexgpio/flexgpio.h" // the plugin submodule, not a stale copy next to driver.c
-
 #include "hardware/i2c.h"
+
+// FlexGPIO plugin API
+extern bool flexgpio_read_inputs (void);
 
 // I2C clock used while the FlexGPIO firmware is transferred into the expander RAM.
 #ifndef FLEXIHAL_FW_LOAD_I2C_CLOCK
@@ -58,13 +59,17 @@ typedef struct {
 static motor_pins_t fault_signals = {};
 static bool fault_confirm_pending = false;
 
-void input_add_expander_pin (xbar_t *input)
+bool input_add_expander_pin (xbar_t *input)
 {
-    if(xbar_is_motor_fault_in(input->function)) {
+    bool ok;
+
+    if((ok = xbar_is_motor_fault_in(input->function))) {
         fault_signals.motor[fault_signals.n_pins].pin = (xbar_t)*input;
         fault_signals.motor[fault_signals.n_pins].port = IOPORT_UNASSIGNED;
         fault_signals.motor[fault_signals.n_pins++].axis = xbar_fault_pin_to_axis(input->function);
     }
+
+    return ok;
 }
 
 //*************************  FLEXGPIO FIRMWARE LOAD  *************************//
