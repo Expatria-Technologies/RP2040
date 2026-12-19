@@ -74,6 +74,7 @@ if(AddMyPlugin)
     flash.c
     i2c.c
     spi.c
+    spi_peripheral.c
     thcad2.c
     sr16_out.c
     ioports.c
@@ -100,6 +101,7 @@ else()
     flash.c
     i2c.c
     spi.c
+    spi_peripheral.c
     thcad2.c
     sr16_out.c
     ioports.c

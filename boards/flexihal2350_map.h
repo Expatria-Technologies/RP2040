@@ -241,12 +241,13 @@
 // Pi header pin 38 (Pi MOSI) -> GPIO40, pin 35 (Pi MISO) <- GPIO43, pin 40 SCK, pin 13/24 CS.
 // Note: header pins 19/21 carry the same nets unflipped, a master on those pins would drive
 // GPIO43 against the RP2350. I2C on pins 3/5 (GPIO6/7), EC_IRQ on pin 15 (KPSTR, GPIO8).
+// The plugin is driver agnostic: it uses the driver's SPI peripheral (slave) port, spi_peripheral.c.
 #if ETHERCAT_ENABLE
-#define ETHERCAT_SPI_PORT       1
-#define ETHERCAT_SPI_RX_PIN     40  // daughtercard MOSI
-#define ETHERCAT_SPI_CS_PIN     41
-#define ETHERCAT_SPI_SCK_PIN    42
-#define ETHERCAT_SPI_TX_PIN     43  // daughtercard MISO
+#define SPI_PERIPHERAL_PORT     1
+#define SPI_PERIPHERAL_RX_PIN   40  // daughtercard MOSI
+#define SPI_PERIPHERAL_CS_PIN   41
+#define SPI_PERIPHERAL_SCK_PIN  42
+#define SPI_PERIPHERAL_TX_PIN   43  // daughtercard MISO
 // EC_IRQ arrives on GPIO8 (AUXINPUT10, I2C strobe). Not used: the SPI frame carries the same flags.
 #endif
 
