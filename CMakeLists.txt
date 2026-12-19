@@ -53,6 +53,7 @@ include(embroidery/CMakeLists.txt)
 include(plasma/CMakeLists.txt)
 include(laser/CMakeLists.txt)
 include(flexgpio/CMakeLists.txt)
+include(ethercat/CMakeLists.txt)
 include(plugins/CMakeLists.txt)
 if(ADD_HPGL)
     include(hpgl/CMakeLists.txt)
@@ -263,6 +264,7 @@ target_link_libraries(grblHAL PRIVATE
  misc_plugins
  embroidery
  flexgpio
+ ethercat
  tinyusb_device_unmarked
  pico_stdlib
  pico_unique_id

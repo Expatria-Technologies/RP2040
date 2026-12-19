@@ -235,6 +235,21 @@
 #endif
 #endif
 
+// uFlexiCAT EtherCAT daughtercard on the Raspberry Pi header (A1), SPI slave on SPI1.
+// From the FLEXI_HAL_PRO schematic (MCU_RP2350 sheet): nets SPI1_MISO GPIO40 (SPI1 RX),
+// SPI1_CS GPIO41, SPI1_CK GPIO42, SPI1_MOSI GPIO43 (SPI1 TX). Net names are from the Pi's side:
+// Pi header pin 38 (Pi MOSI) -> GPIO40, pin 35 (Pi MISO) <- GPIO43, pin 40 SCK, pin 13/24 CS.
+// Note: header pins 19/21 carry the same nets unflipped, a master on those pins would drive
+// GPIO43 against the RP2350. I2C on pins 3/5 (GPIO6/7), EC_IRQ on pin 15 (KPSTR, GPIO8).
+#if ETHERCAT_ENABLE
+#define ETHERCAT_SPI_PORT       1
+#define ETHERCAT_SPI_RX_PIN     40  // daughtercard MOSI
+#define ETHERCAT_SPI_CS_PIN     41
+#define ETHERCAT_SPI_SCK_PIN    42
+#define ETHERCAT_SPI_TX_PIN     43  // daughtercard MISO
+// EC_IRQ arrives on GPIO8 (AUXINPUT10, I2C strobe). Not used: the SPI frame carries the same flags.
+#endif
+
 // UART 0 (MODBUS)
 #if MODBUS_ENABLE
 #define MODBUS_RTU_STREAM       0
