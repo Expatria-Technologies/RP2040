@@ -235,6 +235,18 @@
 #endif
 #endif
 
+// uFlexiCAT EtherCAT daughtercard: SPI slave on the LinuxCNC SPI header.
+// TODO: header pins to be confirmed. They must be valid SPI pins for ETHERCAT_SPI_PORT
+// and that SPI block must not be the one used by the SD card / WIZnet (SPI_PORT).
+#if ETHERCAT_ENABLE
+//#define ETHERCAT_SPI_PORT       1
+//#define ETHERCAT_SPI_SCK_PIN    ?
+//#define ETHERCAT_SPI_RX_PIN     ?  // daughtercard MOSI
+//#define ETHERCAT_SPI_TX_PIN     ?  // daughtercard MISO
+//#define ETHERCAT_SPI_CS_PIN     ?
+// EC_IRQ arrives on GP8 (AUXINPUT10, I2C strobe). Not used: the SPI frame carries the same flags.
+#endif
+
 // UART 0 (MODBUS)
 #if MODBUS_ENABLE
 #define MODBUS_RTU_STREAM       0
