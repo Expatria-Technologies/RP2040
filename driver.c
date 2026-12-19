@@ -3310,6 +3310,11 @@ sr8_pio = sr8_delay_pio = sr8_hold_pio = pio0;
 
 #include "grbl/plugins_init.h"
 
+#if ETHERCAT_ENABLE
+    extern bool ethercat_init (void);
+    ethercat_init();
+#endif
+
 #if MPG_ENABLE == 1
     if(!hal.driver_cap.mpg_mode)
         hal.driver_cap.mpg_mode = stream_mpg_register(stream_open_instance(MPG_STREAM, 115200, NULL, NULL), false, NULL);

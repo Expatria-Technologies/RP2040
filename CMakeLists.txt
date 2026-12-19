@@ -53,6 +53,7 @@ include(embroidery/CMakeLists.txt)
 include(plasma/CMakeLists.txt)
 include(laser/CMakeLists.txt)
 include(flexgpio/CMakeLists.txt)
+include(ethercat/CMakeLists.txt)
 include(plugins/CMakeLists.txt)
 if(ADD_HPGL)
     include(hpgl/CMakeLists.txt)
@@ -73,6 +74,7 @@ if(AddMyPlugin)
     flash.c
     i2c.c
     spi.c
+    spi_peripheral.c
     thcad2.c
     sr16_out.c
     ioports.c
@@ -99,6 +101,7 @@ else()
     flash.c
     i2c.c
     spi.c
+    spi_peripheral.c
     thcad2.c
     sr16_out.c
     ioports.c
@@ -263,6 +266,7 @@ target_link_libraries(grblHAL PRIVATE
  misc_plugins
  embroidery
  flexgpio
+ ethercat
  tinyusb_device_unmarked
  pico_stdlib
  pico_unique_id

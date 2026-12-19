@@ -109,6 +109,8 @@
 //#define PCA9654E_ENABLE         1 // PCA9654E I2C 8 channel digital out, default address is 0x40 (PCA9654E_ADDRESS).
 //#define THCAD2_ENABLE           1 // Mesa THCAD2 analog to frequency converter. Not yet completed!
 #define FLEXGPIO_ENABLE 1
+//#define ETHERCAT_ENABLE         1 // uFlexiCAT EtherCAT daughtercard (CiA 402 CSP drives). Set the ETHERCAT_SPI_* pins in the board map.
+//#define ETHERCAT_AXES        0x03 // Default for $456 (axes on EtherCAT, bit 0 = X); the rest stay step/dir. Default: all axes.
 
 // Optional control signals:
 // These will be assigned to aux input pins. Use the $pins command to check which pins are assigned.
