@@ -5,7 +5,8 @@
 #   unset:   [SYMBOL, ...] removes a symbol set here
 #   any other key (pico_board, build_type, ...) replaces the value here
 #
-# Baseline = FlexiHAL2350, Ethernet (W5500) + SD card, 3 axes, no ganging.
+# Baseline = FlexiHAL2350, 3 axes, no ganging. Ethernet (W5500) and the SD card
+# are built into the board and stay enabled in every build.
 # Derived from (a) the hand-set defines in this fork's CMakeLists.txt,
 # (b) this fork's my_machine.h, and (c) the options common to every
 # Expatria STM32F4xx FlexiHAL build in that repo's platformio.ini.
@@ -15,7 +16,7 @@ pico_platform: rp2350-arm-s
 build_type: Release
 
 cmake:
-  ADD_ETHERNET: true              # non-network variants set this false
+  ADD_ETHERNET: true              # FlexiHAL2350 has Ethernet built in: keep on in every build
 
 symbols:
   BOARD_FLEXIHAL2350: true

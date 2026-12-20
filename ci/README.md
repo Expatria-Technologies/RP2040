@@ -36,7 +36,7 @@ It reproduces the public Web Builder's behaviour for this driver (it applies the
 
 Setup is: commit these files to the default branch and push. There are no secrets, tokens or repository settings to configure; the workflow token is enough to read this repo and its public submodules.
 
-The shipped `defaults.yml` and the 16 configs reproduce this fork's current FlexiHAL2350 settings plus the Expatria STM32 FlexiHAL variants. See §10 for the list and for what could not be carried over.
+The shipped `defaults.yml` and the 12 configs reproduce this fork's current FlexiHAL2350 settings plus the Expatria STM32 FlexiHAL variants. See §10 for the list and for what could not be carried over.
 
 ## 2. Config file reference
 
@@ -54,13 +54,12 @@ Every config is built as **`defaults.yml` + the config file**:
 A complete variant can be this small:
 
 ```yaml
-name: flexihal2350-4axis
-description: 4 axes, USB only
-cmake:
-  ADD_ETHERNET: false
-unset: [SDCARD_ENABLE]
+name: flexihal2350-ygang-4axis
+description: 4 axes, dual Y with auto-squaring
 symbols:
   N_AXIS: 4
+  Y_GANGED: 1
+  Y_AUTO_SQUARE: 1
 ```
 
 Change a line in `defaults.yml` and every firmware picks it up on the next push. `check` fails if two configs end up identical after merging.
@@ -107,7 +106,7 @@ use_my_machine_h: false         # default; keep OVERRIDE_MY_MACHINE
 
 As of the current upstream `CMakeLists.txt`: `ADD_ETHERNET`, `ADD_WIFI` (not both at once), `ADD_BLUETOOTH`, `ADD_mDNS`, `ADD_MQTT`, `ADD_HPGL`, `AddMyPlugin`. Any option your fork adds works the same way.
 
-These names are reserved because the builder sets them itself: `PICO_SDK_PATH`, `PICO_BOARD`, `PICO_PLATFORM`, `CMAKE_BUILD_TYPE`, `CMAKE_C_FLAGS`, `CMAKE_CXX_FLAGS`, `picotool_DIR`.
+These names are reserved because the builder sets them itself: `PICO_SDK_PATH`, `PICO_BOARD`, `PICO_PLATFORM`, `CMAKE_BUILD_TYPE`, `CMAKE_PROJECT_INCLUDE`, `picotool_DIR`.
 
 ### 2.3 Validation rules
 
@@ -162,7 +161,13 @@ This drops `OVERRIDE_MY_MACHINE`, so the fork's `my_machine.h` is included as in
 - **allows** `#ifndef X` / `#define X` / `#endif` (the config wins);
 - **warns** for symbols defined inside other conditional blocks. Check the compiler log for `"X" redefined`.
 
-### 3.3 Interaction with CMake definitions
+### 3.3 How the header reaches the compiler
+
+The builder writes `ci_config.h` plus a two-line `ci_inject.cmake` into the build directory and passes `-DCMAKE_PROJECT_INCLUDE=…/ci_inject.cmake`. CMake runs that file right after the driver's `project()` call, and it adds `-include ci_config.h` to every C and C++ compile (assembler files are left alone).
+
+The builder deliberately does **not** pass the header through `CMAKE_C_FLAGS`. Setting `CMAKE_C_FLAGS` on the command line stops CMake from seeding it with the Pico SDK toolchain's `CMAKE_C_FLAGS_INIT`, which silently drops `-mcpu=cortex-m33 -mthumb`. Every file then fails with `#error "Unknown Arm architecture profile"`, which is what the first CI run did.
+
+### 3.4 Interaction with CMake definitions
 
 Some symbols also come from `target_compile_definitions` in `CMakeLists.txt`, e.g. `RP_MCU=2350` for RP2350 boards and `ETHERNET_ENABLE=1` from `ADD_ETHERNET`. A redefinition with the same value is silent. A different value makes GCC print a `redefined` warning, and the forced-include value wins. Prefer the CMake option over setting the symbol by hand.
 
@@ -208,7 +213,7 @@ Needs the Pico SDK at the pinned ref (with submodules), `arm-none-eabi-gcc`, CMa
 
 ```sh
 python3 ci/build_config.py check
-python3 ci/build_config.py build --config flexihal2350-4axis-eth-sd \
+python3 ci/build_config.py build --config flexihal2350-4axis \
     --sdk-dir ~/pico/pico-sdk \
     --picotool-dir ~/pico/picotool-install/picotool
 ```
@@ -261,26 +266,26 @@ Sources: the hand-set block in `CMakeLists.txt`, this fork's `my_machine.h`, and
 
 ### 10.2 Variants
 
-| Config | Axes | Ganged (auto-square) | Ethernet + SD | Door | Motors used | STM32 equivalent |
-|---|---|---|---|---|---|---|
-| `flexihal2350-3axis` | 3 | – | – | – | 3 | `3axis_prb` |
-| `flexihal2350-4axis` | 4 | – | – | – | 4 | `4axis_prb` |
-| `flexihal2350-5axis` | 5 | – | – | – | 5 | `5axis_prb` |
-| `flexihal2350-3axis-eth-sd` | 3 | – | ✓ | – | 3 | `3axis_eth_sd_prb` |
-| `flexihal2350-4axis-eth-sd` | 4 | – | ✓ | – | 4 | `4axis_eth_sd_prb` |
-| `flexihal2350-5axis-eth-sd` | 5 | – | ✓ | – | 5 | `5axis_eth_sd_prb` |
-| `flexihal2350-4axis-eth-sd-door` | 4 | – | ✓ | ✓ | 4 | `4axis_eth_sd_prb_door` |
-| `flexihal2350-ygang-eth-sd` | 3 | Y | ✓ | – | 4 | `ygang_eth_sd_prb` |
-| `flexihal2350-ygang-4axis-eth-sd` | 4 | Y | ✓ | – | 5 | `ygang_eth_sd_prb_4x` |
-| `flexihal2350-xgang-eth-sd` | 3 | X | ✓ | – | 4 | `xgang_eth_sd_prb` |
-| `flexihal2350-xygang-eth-sd` | 3 | X + Y | ✓ | – | 5 | `xgang_ygang_eth_sd_prb` |
-| `flexihal2350-printnc` | 3 | Y | – | ✓ | 4 | `printnc` |
-| `flexihal2350-printnc-eth-sd` | 3 | Y | ✓ | ✓ | 4 | `printnc_eth_sd` |
-| `flexihal2350-printnc-4axis-eth-sd` | 4 | Y | ✓ | ✓ | 5 | `printnc_eth_sd_4x` |
-| `flexihal2350-3axis-billmill` | 3 | – | ✓ (SD without YMODEM) | – | 3 | `3axis_billmill` |
-| `flexihal2350-5axis-billmill` | 5 | – | ✓ (SD without YMODEM) | – | 5 | `5axis_billmill` |
+Ethernet and the SD card are built into the FlexiHAL2350, so every build has both; there are no USB-only builds.
 
-The BillMill builds add ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`, so these two builds log a harmless `redefined` warning; the config's 200 is what gets compiled.
+| Config | Axes | Ganged (auto-square) | Door | Motors used | STM32 equivalent |
+|---|---|---|---|---|---|
+| `flexihal2350-3axis` | 3 | – | – | 3 | `3axis_eth_sd_prb` |
+| `flexihal2350-4axis` | 4 | – | – | 4 | `4axis_eth_sd_prb` |
+| `flexihal2350-5axis` | 5 | – | – | 5 | `5axis_eth_sd_prb` |
+| `flexihal2350-4axis-door` | 4 | – | ✓ | 4 | `4axis_eth_sd_prb_door` |
+| `flexihal2350-ygang` | 3 | Y | – | 4 | `ygang_eth_sd_prb` |
+| `flexihal2350-ygang-4axis` | 4 | Y | – | 5 | `ygang_eth_sd_prb_4x` |
+| `flexihal2350-xgang` | 3 | X | – | 4 | `xgang_eth_sd_prb` |
+| `flexihal2350-xygang` | 3 | X + Y | – | 5 | `xgang_ygang_eth_sd_prb` |
+| `flexihal2350-printnc` | 3 | Y | ✓ | 4 | `printnc_eth_sd` |
+| `flexihal2350-printnc-4axis` | 4 | Y | ✓ | 5 | `printnc_eth_sd_4x` |
+| `flexihal2350-3axis-billmill` | 3 | – | – | 3 | `3axis_billmill` |
+| `flexihal2350-5axis-billmill` | 5 | – | – | 5 | `5axis_billmill` |
+
+The STM32 USB-only envs (`3axis_prb`, `4axis_prb`, `5axis_prb`, `printnc`) have no FlexiHAL2350 equivalent.
+
+The BillMill builds add ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s, and use `SDCARD_ENABLE=1` (SD card without YMODEM upload) as the STM32 BillMill builds do. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`, so these two builds log a harmless `redefined` warning; the config's 200 is what gets compiled.
 
 The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is a compile error), so every variant fits.
 
