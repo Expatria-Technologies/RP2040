@@ -10,3 +10,11 @@ picotool:
   # Keep in step with pico_sdk.ref.
   repo: raspberrypi/picotool
   ref: 2.1.1
+
+flexgpio_bootloader:
+  # Flashed once onto the FlexGPIO expander's RP2040 (it then receives the
+  # FlexGPIO application over I2C from the main MCU at every boot). Built by the
+  # workflow and attached to every release next to the firmware.
+  repo: Expatria-Technologies/FlexGPIO_Bootloader
+  ref: V0.1.0                     # tag, branch or commit SHA
+  pico_board: pico                # RP2040

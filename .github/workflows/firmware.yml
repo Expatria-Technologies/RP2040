@@ -38,6 +38,9 @@ jobs:
       pico_sdk_ref: ${{ steps.matrix.outputs.pico_sdk_ref }}
       picotool_repo: ${{ steps.matrix.outputs.picotool_repo }}
       picotool_ref: ${{ steps.matrix.outputs.picotool_ref }}
+      bootloader_repo: ${{ steps.matrix.outputs.bootloader_repo }}
+      bootloader_ref: ${{ steps.matrix.outputs.bootloader_ref }}
+      bootloader_board: ${{ steps.matrix.outputs.bootloader_board }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -192,10 +195,91 @@ jobs:
           retention-days: 30
 
   # ------------------------------------------------------------------------
+  bootloader:
+    name: Build FlexGPIO bootloader
+    needs: [plan, toolchain]
+    if: needs.plan.outputs.bootloader_repo != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out FlexGPIO_Bootloader
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ needs.plan.outputs.bootloader_repo }}
+          ref: ${{ needs.plan.outputs.bootloader_ref }}
+          path: bootloader
+          persist-credentials: false
+
+      - name: Install ARM toolchain and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib libusb-1.0-0
+
+      - name: Restore Pico SDK + picotool
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/pico/pico-sdk
+            ~/pico/picotool-install
+          key: ${{ needs.toolchain.outputs.cache_key }}
+          fail-on-cache-miss: true
+
+      - name: Build
+        env:
+          BOARD: ${{ needs.plan.outputs.bootloader_board }}
+        run: |
+          cmake -S bootloader -B "$RUNNER_TEMP/bl-build" -G Ninja \
+            -DPICO_SDK_PATH="$HOME/pico/pico-sdk" \
+            -DPICO_BOARD="$BOARD" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -Dpicotool_DIR="$HOME/pico/picotool-install/picotool"
+          cmake --build "$RUNNER_TEMP/bl-build" --parallel
+
+      - name: Collect
+        env:
+          REPO: ${{ needs.plan.outputs.bootloader_repo }}
+          REF: ${{ needs.plan.outputs.bootloader_ref }}
+          BOARD: ${{ needs.plan.outputs.bootloader_board }}
+        run: |
+          sha=$(git -C bootloader rev-parse HEAD)
+          tag=$(printf '%s' "$REF" | tr -c 'A-Za-z0-9._-' '_')
+          out="$RUNNER_TEMP/bl-dist"; mkdir -p "$out"
+          for ext in uf2 elf bin elf.map; do
+            f="$RUNNER_TEMP/bl-build/FlexGPIO_bootloader.$ext"
+            if [ -f "$f" ]; then cp "$f" "$out/flexgpio-bootloader-$tag.$ext"; fi
+          done
+          test -f "$out/flexgpio-bootloader-$tag.uf2"
+          python3 - "$out" "$REPO" "$REF" "$sha" "$BOARD" "flexgpio-bootloader-$tag" <<'PY'
+          import hashlib, json, os, sys
+          out, repo, ref, sha, board, name = sys.argv[1:]
+          files = sorted(f for f in os.listdir(out) if not f.endswith(".json"))
+          m = {"component": "FlexGPIO bootloader", "repo": repo, "ref": ref, "sha": sha,
+               "pico_board": board,
+               "builder_run": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+               "artifacts": [{"file": f, "bytes": os.path.getsize(os.path.join(out, f)),
+                              "sha256": hashlib.sha256(open(os.path.join(out, f), "rb").read()).hexdigest()}
+                             for f in files]}
+          open(os.path.join(out, f"{name}.manifest.json"), "w").write(json.dumps(m, indent=2) + "\n")
+          print(f"### FlexGPIO bootloader `{ref}` (`{sha[:10]}`)\n", file=open(os.environ["GITHUB_STEP_SUMMARY"], "a"))
+          PY
+          ls -l "$out"
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-flexgpio-bootloader
+          path: ${{ runner.temp }}/bl-dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  # ------------------------------------------------------------------------
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    # Runs after the firmware builds and the bootloader build (if configured);
+    # a failure in either stops the release.
+    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    needs: [build, bootloader]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

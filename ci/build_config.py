@@ -86,6 +86,18 @@ def load_toolchain() -> dict:
                 raise ConfigError(f"toolchain.yml: {section}.{key} must be a non-empty string")
         if not REPO_RE.match(block["repo"]):
             raise ConfigError(f"toolchain.yml: {section}.repo must be owner/name")
+    bl = tc.get("flexgpio_bootloader")
+    if bl is not None:
+        if not isinstance(bl, dict):
+            raise ConfigError("toolchain.yml: flexgpio_bootloader must be a mapping")
+        for key in ("repo", "ref"):
+            if not isinstance(bl.get(key), str) or not bl[key].strip():
+                raise ConfigError(f"toolchain.yml: flexgpio_bootloader.{key} must be a non-empty string")
+        if not REPO_RE.match(bl["repo"]):
+            raise ConfigError("toolchain.yml: flexgpio_bootloader.repo must be owner/name")
+        bl.setdefault("pico_board", "pico")
+        if not isinstance(bl["pico_board"], str) or not bl["pico_board"]:
+            raise ConfigError("toolchain.yml: flexgpio_bootloader.pico_board must be a non-empty string")
     return tc
 
 
@@ -305,6 +317,10 @@ def cmd_matrix(args) -> int:
             fh.write(f"pico_sdk_repo={up['pico_sdk']['repo']}\n")
             fh.write(f"picotool_ref={up['picotool']['ref']}\n")
             fh.write(f"picotool_repo={up['picotool']['repo']}\n")
+            bl = up.get("flexgpio_bootloader") or {}
+            fh.write(f"bootloader_repo={bl.get('repo', '')}\n")
+            fh.write(f"bootloader_ref={bl.get('ref', '')}\n")
+            fh.write(f"bootloader_board={bl.get('pico_board', '')}\n")
     print(json.dumps(out, indent=2))
     return 0
 

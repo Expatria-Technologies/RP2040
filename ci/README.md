@@ -29,7 +29,7 @@ It reproduces the public Web Builder's behaviour for this driver (it applies the
 |---|---|
 | `.github/workflows/firmware.yml` | Validate → toolchain cache → build matrix → release |
 | `ci/build_config.py` | `check`, `matrix` and `build` subcommands |
-| `ci/toolchain.yml` | Pico SDK and picotool refs (2.1.1, matching the driver's VS Code metadata) |
+| `ci/toolchain.yml` | Pico SDK and picotool refs (2.1.1, matching the driver's VS Code metadata), and the FlexGPIO bootloader version to build |
 | `ci/defaults.yml` | Shared base settings. Every config starts from this |
 | `ci/configs/*.yml` | One file per firmware image, listing only what differs from the defaults. The file name must equal `name:` |
 | `ci/.gitignore` | Ignores local `ci/build/` and `ci/dist/` |
@@ -188,7 +188,10 @@ Jobs:
 1. **plan**: sparse checkout of `ci/`, validates every config, emits one matrix entry per config.
 2. **toolchain**: restores the Pico SDK and picotool from the Actions cache, or clones the SDK and builds picotool on a miss. The key combines runner image, SDK ref and picotool ref, so this happens once per SDK version.
 3. **build** (one per config, `fail-fast: false`): full checkout with recursive submodules, apt ARM toolchain, `ci/build_config.py build`, job summary table, artifact upload.
-4. **release**: `v*` tags only; collects all artifacts, writes `SHA256SUMS`, creates the release.
+4. **bootloader**: builds the FlexGPIO bootloader (the RP2040 firmware flashed once onto the FlexGPIO expander) from the repo and version in `ci/toolchain.yml`, with the same cached Pico SDK. Uploaded as `firmware-flexgpio-bootloader`: `flexgpio-bootloader-<ref>.uf2`, `.elf`, `.bin`, and a manifest with the exact commit. Remove the `flexgpio_bootloader:` block from `toolchain.yml` to skip it.
+5. **release**: `v*` tags only; runs once the firmware and bootloader builds have succeeded, collects all artifacts (firmware and bootloader), writes `SHA256SUMS`, and creates the release.
+
+To ship a newer bootloader, tag it in `FlexGPIO_Bootloader` (or use a commit SHA) and change `flexgpio_bootloader.ref` in `ci/toolchain.yml`.
 
 Pushes to any other branch don't trigger a build unless they're in a PR; use **Run workflow** on the branch for a one-off build.
 
