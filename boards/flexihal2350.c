@@ -58,13 +58,17 @@ typedef struct {
 static motor_pins_t fault_signals = {};
 static bool fault_confirm_pending = false;
 
-void input_add_expander_pin (xbar_t *input)
+bool input_add_expander_pin (xbar_t *input)
 {
-    if(xbar_is_motor_fault_in(input->function)) {
+    bool ok;
+
+    if((ok = xbar_is_motor_fault_in(input->function))) {
         fault_signals.motor[fault_signals.n_pins].pin = (xbar_t)*input;
         fault_signals.motor[fault_signals.n_pins].port = IOPORT_UNASSIGNED;
         fault_signals.motor[fault_signals.n_pins++].axis = xbar_fault_pin_to_axis(input->function);
     }
+
+    return ok;
 }
 
 //*************************  FLEXGPIO FIRMWARE LOAD  *************************//
@@ -163,7 +167,9 @@ static void motor_faults_init (void)
 {
     uint_fast8_t idx;
 
-    if((hal.signals_cap.motor_fault = !!settings.motor_fault_enable.value && fault_signals.n_pins)) {
+    // The fault interrupts and handlers are always installed when the board has fault inputs, $744 and $745
+    // are checked when a fault is evaluated so that changes take effect without a reboot.
+    if((hal.signals_cap.motor_fault = fault_signals.n_pins != 0)) {
 
         find_fault_ports();
 

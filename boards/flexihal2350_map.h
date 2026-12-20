@@ -231,7 +231,8 @@
 #define I2C_SDA                 6    
 #define I2C_SCL                 7
 #ifndef I2C_CLOCK
-#define I2C_CLOCK               400000UL // Fast mode, shortens the FlexGPIO firmware load to about 1 s
+//#define I2C_CLOCK               400000UL // Fast mode, shortens the FlexGPIO firmware load to about 1 s
+#define I2C_CLOCK               1000000UL //super Fast Mode
 #endif
 #endif
 

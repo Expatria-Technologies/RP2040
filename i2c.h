@@ -24,6 +24,17 @@
 #include "driver.h"
 #include "grbl/plugins.h"
 
+// Outcome of the last non-blocking (DMA) i2c_send(), for callers that need to know if it was acknowledged.
+#define I2C_TX_RESULT 1
+
+typedef enum {
+    I2C_TxResult_OK = 0,
+    I2C_TxResult_Pending,
+    I2C_TxResult_Failed
+} i2c_tx_result_t;
+
+i2c_tx_result_t i2c_tx_result (void);
+
 #if TRINAMIC_ENABLE == 2130 && TRINAMIC_I2C
 
 #include "trinamic\trinamic2130.h"
