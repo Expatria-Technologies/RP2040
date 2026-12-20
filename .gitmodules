@@ -49,3 +49,15 @@
 [submodule "i2c_iostream"]
 	path = i2c_iostream
 	url = git@github.com:Expatria-Technologies/plugin_I2C_IOStream.git
+[submodule "probe_plugin"]
+	path = probe_plugin
+	url = https://github.com/Expatria-Technologies/grblhal_probe_plugin
+[submodule "flexihal_atc"]
+	path = flexihal_atc
+	url = https://github.com/Expatria-Technologies/flexihal_atc
+[submodule "atci"]
+	path = atci
+	url = https://github.com/Expatria-Technologies/sienci-atci-plugin
+[submodule "rgb"]
+	path = rgb
+	url = https://github.com/Expatria-Technologies/Modbus_RGB
