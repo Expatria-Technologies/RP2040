@@ -46,6 +46,7 @@ include(trinamic/CMakeLists.txt)
 include(spindle/CMakeLists.txt)
 include(sdcard/CMakeLists.txt)
 include(keypad/CMakeLists.txt)
+include(i2c_iostream/CMakeLists.txt)
 include(eeprom/CMakeLists.txt)
 include(fans/CMakeLists.txt)
 include(bluetooth/CMakeLists.txt)
@@ -126,7 +127,8 @@ target_compile_definitions(grblHAL PRIVATE
     N_AUX_DIN=40
     N_AUX_DOUT=40
     USB_SERIAL_CDC=1
-    PROBE_ENABLE=2
+    PROBE_ENABLE=1
+    TOOLSETTER_ENABLE=1
     #PROBE_PROTECT_ENABLE=1
     #SPINDLE0_ENABLE=11
     N_SPINDLE=8
@@ -255,6 +257,7 @@ target_link_libraries(grblHAL PRIVATE
  trinamic
  spindle
  keypad
+ i2c_stream
  fans
  laser
  bluetooth

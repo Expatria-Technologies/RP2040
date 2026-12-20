@@ -726,6 +726,21 @@ static void gpio_int_handler(uint gpio, uint32_t events);
 
 #if I2C_STROBE_ENABLE
 static driver_irq_handler_t i2c_strobe = { .type = IRQ_I2C_Strobe };
+
+#ifdef I2C_STROBE_PIN
+static bool i2c_strobe_pin_ready = false;   // Set once the strobe input has been configured.
+#endif
+
+// The strobe handler is only called on edges. A device that asserted the strobe before
+// the handler was claimed, or before the input was configured, would otherwise never be read.
+// Report the current level once both are in place.
+static void i2c_strobe_sync (void)
+{
+#ifdef I2C_STROBE_PIN
+    if(i2c_strobe.callback && i2c_strobe_pin_ready && DIGITAL_IN(I2C_STROBE_PIN) == 0)
+        i2c_strobe.callback(0, true);
+#endif
+}
 #endif
 
 #if SPI_IRQ_BIT
@@ -740,8 +755,10 @@ static bool irq_claim (irq_type_t irq, uint_fast8_t id, irq_callback_ptr handler
 
 #if I2C_STROBE_ENABLE
         case IRQ_I2C_Strobe:
-            if((ok = i2c_strobe.callback == NULL))
+            if((ok = i2c_strobe.callback == NULL)) {
                 i2c_strobe.callback = handler;
+                i2c_strobe_sync();
+            }
             break;
 #endif
 
@@ -2449,6 +2466,11 @@ void on_settings_changed (settings_t *settings, settings_changed_flags_t changed
         } while(i);
 
         aux_ctrl_irq_enable(settings, aux_irq_handler);
+
+#if I2C_STROBE_ENABLE && defined(I2C_STROBE_PIN)
+        i2c_strobe_pin_ready = true;
+        i2c_strobe_sync();
+#endif
 
         /*************************
          *  Output signals init  *
