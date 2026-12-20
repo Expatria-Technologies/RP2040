@@ -1,17 +1,25 @@
 name: Firmware
 
-# Builds every ci/configs/*.yml against the commit this workflow runs on.
-# Artifacts on every push/PR; a GitHub release on v* tags.
+# Builds every ci/configs/*.yml (plus the FlexGPIO bootloader).
+#   - push / pull request: firmware as workflow artifacts (30 days, sign-in needed)
+#   - publishing a GitHub release (any tag name, pre-releases included): builds
+#     the tagged commit and attaches all firmware + SHA256SUMS to that release
+#   - Run workflow with "release_tag": the same, for a release that already exists
 
 on:
   push:
     branches: [flexihal2350-dev, master, main]
-    tags: ["v*"]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       config:
         description: "Config name to build (blank = all configs)"
+        required: false
+        default: ""
+      release_tag:
+        description: "Attach the firmware to this existing release (its tag, e.g. 1.0.0.0). Builds the tagged commit. Blank = artifacts only"
         required: false
         default: ""
 
@@ -19,8 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: firmware-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: firmware-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' && inputs.release_tag == '' }}
 
 env:
   # Bump to force a fresh SDK/picotool cache (e.g. after changing apt packages).
@@ -44,6 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.release_tag }}
           persist-credentials: false
           sparse-checkout: ci
 
@@ -130,6 +139,7 @@ jobs:
       - name: Check out (with submodules)
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.release_tag }}
           submodules: recursive
           persist-credentials: false
 
@@ -278,7 +288,7 @@ jobs:
     name: Publish release
     # Runs after the firmware builds and the bootloader build (if configured);
     # a failure in either stops the release.
-    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    if: (github.event_name == 'release' || inputs.release_tag != '') && !failure() && !cancelled()
     needs: [build, bootloader]
     runs-on: ubuntu-24.04
     permissions:
@@ -295,11 +305,14 @@ jobs:
         working-directory: release
         run: sha256sum * | tee SHA256SUMS
 
-      - name: Create GitHub release
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
-          flags=(--verify-tag --title "$TAG" --generate-notes)
-          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          # The release (title, notes, pre-release flag) is whatever you wrote in
+          # GitHub; this only adds the files. --clobber replaces files of the same
+          # name, so re-running is safe.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Attached $(ls release | wc -l) files to release $TAG" >> "$GITHUB_STEP_SUMMARY"
