@@ -1,5 +1,0 @@
-name: flexihal2350-xgang-eth-sd
-description: 3 axes, dual X with auto-squaring, Ethernet + SD   # STM32 xgang_eth_sd_prb
-symbols:
-  X_GANGED: 1
-  X_AUTO_SQUARE: 1

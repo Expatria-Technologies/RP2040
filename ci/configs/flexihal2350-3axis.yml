@@ -1,5 +1,3 @@
 name: flexihal2350-3axis
-description: 3 axes, USB only (no Ethernet, no SD)   # STM32 3axis_prb
-cmake:
-  ADD_ETHERNET: false
-unset: [SDCARD_ENABLE]          # network settings are inert without Ethernet
+description: 3 axes    # STM32 3axis_eth_sd_prb
+# Everything comes from defaults.yml.

@@ -1,7 +1,4 @@
 name: flexihal2350-4axis
-description: 4 axes, USB only   # STM32 4axis_prb
-cmake:
-  ADD_ETHERNET: false
-unset: [SDCARD_ENABLE]          # network settings are inert without Ethernet
+description: 4 axes    # STM32 4axis_eth_sd_prb
 symbols:
   N_AXIS: 4

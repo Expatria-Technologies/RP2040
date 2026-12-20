@@ -1,7 +1,0 @@
-name: flexihal2350-printnc-4axis-eth-sd
-description: PrintNC 4 axes - dual Y auto-squaring, safety door, Ethernet + SD   # STM32 printnc_eth_sd_4x
-symbols:
-  N_AXIS: 4
-  Y_GANGED: 1
-  Y_AUTO_SQUARE: 1
-  SAFETY_DOOR_ENABLE: 1
