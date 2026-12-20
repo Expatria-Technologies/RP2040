@@ -1,0 +1,221 @@
+name: Firmware
+
+# Builds every ci/configs/*.yml against the commit this workflow runs on.
+# Artifacts on every push/PR; a GitHub release on v* tags.
+
+on:
+  push:
+    branches: [flexihal2350-dev, master, main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Config name to build (blank = all configs)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Bump to force a fresh SDK/picotool cache (e.g. after changing apt packages).
+  TOOLCHAIN_CACHE_VERSION: v1
+  PYYAML_VERSION: "6.0.2"
+
+jobs:
+  # ------------------------------------------------------------------------
+  plan:
+    name: Validate configs
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      pico_sdk_repo: ${{ steps.matrix.outputs.pico_sdk_repo }}
+      pico_sdk_ref: ${{ steps.matrix.outputs.pico_sdk_ref }}
+      picotool_repo: ${{ steps.matrix.outputs.picotool_repo }}
+      picotool_ref: ${{ steps.matrix.outputs.picotool_ref }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: ci
+
+      - name: Install PyYAML
+        run: python3 -m pip install --user "pyyaml==${PYYAML_VERSION}"
+
+      - name: Validate
+        run: python3 ci/build_config.py check
+
+      - name: Matrix
+        id: matrix
+        env:
+          CONFIG: ${{ inputs.config }}
+        run: |
+          args=(--github-output)
+          if [ -n "${CONFIG:-}" ]; then args+=(--config "$CONFIG"); fi
+          python3 ci/build_config.py matrix "${args[@]}"
+
+  # ------------------------------------------------------------------------
+  toolchain:
+    name: Pico SDK + picotool cache
+    needs: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      cache_key: ${{ steps.key.outputs.key }}
+    steps:
+      - name: Cache key
+        id: key
+        run: |
+          echo "key=pico-ubuntu-24.04-sdk-${{ needs.plan.outputs.pico_sdk_ref }}-picotool-${{ needs.plan.outputs.picotool_ref }}-${{ env.TOOLCHAIN_CACHE_VERSION }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cache
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/pico/pico-sdk
+            ~/pico/picotool-install
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Install host build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config libusb-1.0-0-dev
+
+      - name: Fetch Pico SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          REPO: ${{ needs.plan.outputs.pico_sdk_repo }}
+          REF: ${{ needs.plan.outputs.pico_sdk_ref }}
+        run: |
+          mkdir -p ~/pico
+          git clone --depth 1 --branch "$REF" --recurse-submodules --shallow-submodules \
+            "https://github.com/${REPO}.git" ~/pico/pico-sdk
+          git -C ~/pico/pico-sdk log -1 --format='Pico SDK %H %cs'
+
+      - name: Build and install picotool
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          REPO: ${{ needs.plan.outputs.picotool_repo }}
+          REF: ${{ needs.plan.outputs.picotool_ref }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://github.com/${REPO}.git" /tmp/picotool
+          cmake -S /tmp/picotool -B /tmp/picotool/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$HOME/pico/pico-sdk" \
+            -DPICOTOOL_FLAT_INSTALL=1 \
+            -DCMAKE_INSTALL_PREFIX="$HOME/pico/picotool-install"
+          cmake --build /tmp/picotool/build --parallel
+          cmake --install /tmp/picotool/build
+          test -f "$HOME/pico/picotool-install/picotool/picotoolConfig.cmake"
+
+  # ------------------------------------------------------------------------
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [plan, toolchain]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Check out (with submodules)
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install ARM toolchain and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib libusb-1.0-0
+          arm-none-eabi-gcc --version | head -n 1
+          python3 -m pip install --user "pyyaml==${PYYAML_VERSION}"
+
+      - name: Restore Pico SDK + picotool
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/pico/pico-sdk
+            ~/pico/picotool-install
+          key: ${{ needs.toolchain.outputs.cache_key }}
+          fail-on-cache-miss: true
+
+      - name: Build
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          python3 ci/build_config.py build \
+            --config "$CONFIG" \
+            --sdk-dir "$HOME/pico/pico-sdk" \
+            --picotool-dir "$HOME/pico/picotool-install/picotool" \
+            --build-dir "$RUNNER_TEMP/fw-build" \
+            --out-dir "$RUNNER_TEMP/fw-dist"
+
+      - name: Job summary
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          m=$(ls "$RUNNER_TEMP"/fw-dist/"$NAME"/*.manifest.json 2>/dev/null | head -n 1 || true)
+          if [ -n "$m" ]; then
+            {
+              echo "### $NAME"
+              echo
+              python3 - "$m" <<'EOF'
+          import json, sys
+          m = json.load(open(sys.argv[1]))
+          print(f"`{m['driver']['repo']}` @ `{m['driver']['sha'][:10]}` ({m['driver']['ref']}),"
+                f" Pico SDK `{m['pico_sdk']['ref']}`, board `{m['pico_board']}`, {m['build_type']}")
+          print()
+          print("| File | Bytes | SHA-256 |")
+          print("|---|---:|---|")
+          for a in m["artifacts"]:
+              print(f"| {a['file']} | {a['bytes']} | `{a['sha256'][:16]}…` |")
+          EOF
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.name }}
+          path: ${{ runner.temp }}/fw-dist/${{ matrix.name }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  # ------------------------------------------------------------------------
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all firmware
+        uses: actions/download-artifact@v8
+        with:
+          pattern: firmware-*
+          path: release
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: release
+        run: sha256sum * | tee SHA256SUMS
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--verify-tag --title "$TAG" --generate-notes)
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"

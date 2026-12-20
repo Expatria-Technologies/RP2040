@@ -1,0 +1,75 @@
+# Shared base for every firmware in ci/configs/.
+#
+# Each config only lists what differs from this file:
+#   cmake:   / symbols:   are merged key by key (the config wins)
+#   unset:   [SYMBOL, ...] removes a symbol set here
+#   any other key (pico_board, build_type, ...) replaces the value here
+#
+# Baseline = FlexiHAL2350, Ethernet (W5500) + SD card, 3 axes, no ganging.
+# Derived from (a) the hand-set defines in this fork's CMakeLists.txt,
+# (b) this fork's my_machine.h, and (c) the options common to every
+# Expatria STM32F4xx FlexiHAL build in that repo's platformio.ini.
+
+pico_board: pimoroni_pga2350      # RP2350B; same as set(PICO_BOARD ...) in CMakeLists.txt
+pico_platform: rp2350-arm-s
+build_type: Release
+
+cmake:
+  ADD_ETHERNET: true              # non-network variants set this false
+
+symbols:
+  BOARD_FLEXIHAL2350: true
+
+  # (a) CMakeLists.txt target_compile_definitions block
+  USB_SERIAL_CDC: 1
+  FLEXGPIO_ENABLE: 1              # board map #errors without it
+  PROBE_ENABLE: 1
+  TOOLSETTER_ENABLE: 1
+  CONTROL_ENABLE: 70              # feed hold + cycle start + e-stop
+  ACCELERATION_TICKS_PER_SECOND: 500
+  N_SPINDLE: 8
+
+  # (b) my_machine.h
+  I2C_STREAM_ENABLE: 1            # I2C pendant/bridge as the MPG stream
+  I2C_STREAM_ADDRESS: "0x4A"
+  I2C_STROBE_ENABLE: 1            # required by I2C_STREAM_ENABLE
+  SPINDLE0_ENABLE: SPINDLE_ALL_VFD   # VFD + MODBUS are enabled automatically by core
+  SPINDLE1_ENABLE: SPINDLE_PWM0
+  EEPROM_ENABLE: 128              # the board map forces this anyway
+
+  # Expatria plugins (on in every STM32 FlexiHAL build)
+  PROBE_PROTECT_ENABLE: 1         # grblhal_probe_plugin
+  ATC_ENABLE: 2                   # flexihal_atc
+  STATUS_LIGHT_ENABLE: 1          # Modbus_RGB tower light
+
+  # Storage and networking
+  SDCARD_ENABLE: 2                # SD card + YMODEM upload (as STM32 FlexiHAL)
+  _WIZCHIP_: 5500                 # driver.h defaults to 5105 (W5100S) otherwise
+  TELNET_ENABLE: 1
+  WEBSOCKET_ENABLE: 1
+  FTP_ENABLE: 1
+  NETWORK_HOSTNAME: '"FlexiHAL"'
+  NETWORK_IPMODE: 0               # static, as the STM32 FlexiHAL ships
+  NETWORK_IP: '"192.168.5.1"'
+  NETWORK_GATEWAY: '"192.168.5.1"'
+  NETWORK_MASK: '"255.255.255.0"'
+
+  # (c) common to all STM32 FlexiHAL builds (generic grblHAL core options)
+  KEYPAD_ENABLE: 1                # shares the strobe with the I2C stream: the keypad claims it
+                                  # at boot only if one answers, otherwise the stream does
+  ESTOP_ENABLE: 1
+  ENABLE_ACCELERATION_PROFILES: 1
+  NGC_EXPRESSIONS_ENABLE: 1
+  ENABLE_BACKLASH_COMPENSATION: 1
+  MINIMIZE_PROBE_OVERSHOOT: 1
+  DEFAULT_PLANNER_BUFFER_BLOCKS: 128
+  N_MACROS: 8
+  PERSISTENT_TOOL_ENABLE: 1
+  HOMING_PULLOFF_ENABLE: 1
+  DEFAULT_DOOR_IGNORE_WHEN_IDLE: 1
+  DEFAULT_JOG_LIMIT_ENABLE: 1
+  MAX_FEED_RATE_OVERRIDE: 999
+  MIN_FEED_RATE_OVERRIDE: 1
+
+inherit_driver_json: true
+use_my_machine_h: false

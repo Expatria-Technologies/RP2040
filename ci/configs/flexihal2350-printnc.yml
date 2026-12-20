@@ -1,0 +1,9 @@
+name: flexihal2350-printnc
+description: PrintNC - dual Y auto-squaring, safety door, USB only   # STM32 printnc
+cmake:
+  ADD_ETHERNET: false
+unset: [SDCARD_ENABLE]          # network settings are inert without Ethernet
+symbols:
+  Y_GANGED: 1
+  Y_AUTO_SQUARE: 1
+  SAFETY_DOOR_ENABLE: 1

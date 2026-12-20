@@ -1,0 +1,8 @@
+name: flexihal2350-3axis-billmill
+description: BillMill, 3 axes, ATCi keepout, tool table, jerk-limited acceleration   # STM32 3axis_billmill
+symbols:
+  ATCI_ENABLE: 1
+  TOOLTABLE_ENABLE: 2
+  ENABLE_JERK_ACCELERATION: 1
+  ACCELERATION_TICKS_PER_SECOND: 200
+  SDCARD_ENABLE: 1                # STM32 BillMill builds use SD without YMODEM

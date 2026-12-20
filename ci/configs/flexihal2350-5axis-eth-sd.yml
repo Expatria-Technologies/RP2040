@@ -1,0 +1,4 @@
+name: flexihal2350-5axis-eth-sd
+description: 5 axes, Ethernet + SD   # STM32 5axis_eth_sd_prb
+symbols:
+  N_AXIS: 5

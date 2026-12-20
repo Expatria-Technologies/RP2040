@@ -1,0 +1,9 @@
+name: flexihal2350-5axis-billmill
+description: BillMill, 5 axes, ATCi keepout, tool table, jerk-limited acceleration   # STM32 5axis_billmill
+symbols:
+  N_AXIS: 5
+  ATCI_ENABLE: 1
+  TOOLTABLE_ENABLE: 2
+  ENABLE_JERK_ACCELERATION: 1
+  ACCELERATION_TICKS_PER_SECOND: 200
+  SDCARD_ENABLE: 1

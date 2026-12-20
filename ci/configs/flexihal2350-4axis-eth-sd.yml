@@ -1,0 +1,4 @@
+name: flexihal2350-4axis-eth-sd
+description: 4 axes, Ethernet + SD   # STM32 4axis_eth_sd_prb
+symbols:
+  N_AXIS: 4

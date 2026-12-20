@@ -1,0 +1,7 @@
+name: flexihal2350-5axis
+description: 5 axes, USB only   # STM32 5axis_prb
+cmake:
+  ADD_ETHERNET: false
+unset: [SDCARD_ENABLE]          # network settings are inert without Ethernet
+symbols:
+  N_AXIS: 5

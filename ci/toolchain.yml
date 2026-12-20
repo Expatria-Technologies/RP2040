@@ -1,0 +1,12 @@
+# Toolchain pins for the firmware workflow (.github/workflows/firmware.yml).
+# The driver itself needs no pin: CI builds the commit it runs on, with the
+# submodule commits recorded in that commit.
+
+pico_sdk:
+  repo: raspberrypi/pico-sdk
+  ref: 2.1.1
+
+picotool:
+  # Keep in step with pico_sdk.ref.
+  repo: raspberrypi/picotool
+  ref: 2.1.1
