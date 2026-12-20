@@ -1,5 +1,0 @@
-name: flexihal2350-4axis-door
-description: 4 axes, safety door input    # STM32 4axis_eth_sd_prb_door
-symbols:
-  N_AXIS: 4
-  SAFETY_DOOR_ENABLE: 1

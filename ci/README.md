@@ -2,7 +2,7 @@
 
 Builds grblHAL firmware images for this driver in GitHub Actions, from the commit being pushed.
 
-Each YAML file in `ci/configs/` describes one firmware image: board, CMake options and compiler symbols. Every push to `flexihal2350-dev`/`master`/`main` and every pull request compiles all of them and uploads the `.uf2`/`.elf`/`.bin` with a provenance manifest. Publishing a GitHub release attaches them, with the FlexGPIO bootloader, to that release.
+Each YAML file in `ci/configs/` describes one firmware image: board, CMake options and compiler symbols. Every push to `flexihal2350-dev`/`master`/`main` and every pull request compiles all of them and uploads the `.uf2`/`.elf`/`.bin` with a provenance manifest. Publishing a GitHub release attaches the `.uf2` files, with the FlexGPIO bootloader, to that release.
 
 It reproduces the public Web Builder's behaviour for this driver (it applies the `driver.json` symbols and skips `my_machine.h`), but builds this repository's own code.
 
@@ -180,7 +180,7 @@ Some symbols also come from `target_compile_definitions` in `CMakeLists.txt`, e.
 |---|---|
 | Push to `flexihal2350-dev`, `master` or `main` | All configs; artifacts kept 30 days (sign-in needed to download) |
 | Pull request | All configs; artifacts kept 30 days |
-| **Publishing a release** in GitHub (any tag name; pre-releases too) | Builds the tagged commit and attaches every firmware file, the FlexGPIO bootloader and `SHA256SUMS` to that release. Your title and notes are left as written |
+| **Publishing a release** in GitHub (any tag name; pre-releases too) | Builds the tagged commit and attaches the `.uf2` files (13 firmware builds + the FlexGPIO bootloader) to that release; the `.elf`, `.bin`, maps and manifests stay in the run's artifacts. Your title and notes are left as written |
 | Manual **Run workflow** | Optionally one `config`. With `release_tag` set (e.g. `1.0.0.0`), builds that tag and attaches the files to the existing release of that name; re-running replaces the files |
 
 **To make a release:** Releases → *Draft a new release* → choose or create a tag → write the notes → *Publish release* (tick *Set as a pre-release* for release candidates). The files appear on the release a few minutes later, when the run finishes. A draft does not start a build until it is published.
@@ -191,7 +191,7 @@ Jobs:
 2. **toolchain**: restores the Pico SDK and picotool from the Actions cache, or clones the SDK and builds picotool on a miss. The key combines runner image, SDK ref and picotool ref, so this happens once per SDK version.
 3. **build** (one per config, `fail-fast: false`): full checkout with recursive submodules, apt ARM toolchain, `ci/build_config.py build`, job summary table, artifact upload.
 4. **bootloader**: builds the FlexGPIO bootloader (the RP2040 firmware flashed once onto the FlexGPIO expander) from the repo and version in `ci/toolchain.yml`, with the same cached Pico SDK. Uploaded as `firmware-flexgpio-bootloader`: `flexgpio-bootloader-<ref>.uf2`, `.elf`, `.bin`, and a manifest with the exact commit. Remove the `flexgpio_bootloader:` block from `toolchain.yml` to skip it.
-5. **release**: only for a published release or a `release_tag` run; runs once the firmware and bootloader builds have succeeded, collects all artifacts (firmware and bootloader), writes `SHA256SUMS`, and attaches everything to the release.
+5. **release**: only for a published release or a `release_tag` run; runs once the firmware and bootloader builds have succeeded, attaches only the `.uf2` files (firmware and bootloader) to the release.
 
 To ship a newer bootloader, tag it in `FlexGPIO_Bootloader` (or use a commit SHA) and change `flexgpio_bootloader.ref` in `ci/toolchain.yml`.
 

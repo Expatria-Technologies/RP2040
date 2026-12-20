@@ -3,7 +3,7 @@ name: Firmware
 # Builds every ci/configs/*.yml (plus the FlexGPIO bootloader).
 #   - push / pull request: firmware as workflow artifacts (30 days, sign-in needed)
 #   - publishing a GitHub release (any tag name, pre-releases included): builds
-#     the tagged commit and attaches all firmware + SHA256SUMS to that release
+#     the tagged commit and attaches the .uf2 files to that release
 #   - Run workflow with "release_tag": the same, for a release that already exists
 
 on:
@@ -301,9 +301,14 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Checksums
-        working-directory: release
-        run: sha256sum * | tee SHA256SUMS
+      - name: Keep only the .uf2 files
+        # Releases carry just the drag-and-drop images (firmware + FlexGPIO
+        # bootloader). The .elf/.bin/maps/manifests stay in the run's artifacts.
+        run: |
+          mkdir uf2
+          mv release/*.uf2 uf2/
+          ls -l uf2
+          test "$(ls uf2 | wc -l)" -gt 0
 
       - name: Attach to the release
         env:
@@ -314,5 +319,5 @@ jobs:
           # GitHub; this only adds the files. --clobber replaces files of the same
           # name, so re-running is safe.
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
-          gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
-          echo "Attached $(ls release | wc -l) files to release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$TAG" uf2/*.uf2 --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Attached $(ls uf2 | wc -l) .uf2 files to release $TAG" >> "$GITHUB_STEP_SUMMARY"
