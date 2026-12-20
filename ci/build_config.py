@@ -52,7 +52,8 @@ PICO_PLATFORMS = {"rp2040", "rp2350", "rp2350-arm-s", "rp2350-riscv"}
 RESERVED_CMAKE = {"PICO_SDK_PATH", "PICO_BOARD", "PICO_PLATFORM",
                   "CMAKE_BUILD_TYPE", "CMAKE_PROJECT_INCLUDE",
                   "picotool_DIR"}
-ARTIFACT_EXTS = (".uf2", ".elf", ".bin", ".map")
+# Outputs of the firmware target kept as artifacts, by full extension after the target name.
+ARTIFACT_EXTS = (".uf2", ".elf", ".bin", ".elf.map", ".map")
 
 
 class ConfigError(Exception):
@@ -422,7 +423,11 @@ def write_config_header(cfg: dict, symbols: dict, source: dict, path: Path) -> s
         "",
     ]
     width = max((len(symbol_line(k, v)) for k, v in symbols.items()), default=0)
-    lines += [f"{symbol_line(k, v):<{width}}  /* {source[k]} */" for k, v in symbols.items()]
+    # #undef first: the config deliberately overrides any -D from CMakeLists.txt, and
+    # this keeps GCC from printing a "redefined" warning for every source file.
+    for k, v in symbols.items():
+        lines.append(f"#undef {k}")
+        lines.append(f"{symbol_line(k, v):<{width}}  /* {source[k]} */")
     lines += ["", "#endif", ""]
     text = "\n".join(lines)
     path.write_text(text, encoding="utf-8")
@@ -521,16 +526,23 @@ def cmd_build(args) -> int:
         branch = None
     sdk_sha = git(sdk_dir, "rev-parse", "HEAD") if (sdk_dir / ".git").exists() else None
 
+    # Collect only the firmware target's outputs (<target>.uf2, <target>.elf.map, ...),
+    # keeping the full extension so e.g. .elf.map and a stray .map never collide.
+    uf2s = sorted(build_dir.glob("*.uf2"))
+    if len(uf2s) != 1:
+        raise ConfigError(f"{cfg['name']}: expected exactly one .uf2 in {build_dir}, "
+                          f"found {[u.name for u in uf2s] or 'none'}")
+    target = uf2s[0].name[:-len(".uf2")]
     artifacts = []
-    for f in sorted(build_dir.iterdir()):
-        if f.is_file() and f.suffix in ARTIFACT_EXTS:
-            dest = out_dir / f"{cfg['name']}-{short}{f.suffix}"
-            shutil.copy2(f, dest)
-            artifacts.append({"file": dest.name,
-                              "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
-                              "bytes": dest.stat().st_size})
-    if not any(a["file"].endswith(".uf2") for a in artifacts):
-        raise ConfigError(f"{cfg['name']}: build finished but no .uf2 was produced in {build_dir}")
+    for ext in ARTIFACT_EXTS:
+        f = build_dir / f"{target}{ext}"
+        if not f.is_file():
+            continue
+        dest = out_dir / f"{cfg['name']}-{short}{ext}"
+        shutil.copy2(f, dest)
+        artifacts.append({"file": dest.name, "from": f.name,
+                          "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
+                          "bytes": dest.stat().st_size})
 
     shutil.copy2(header, out_dir / f"{cfg['name']}-{short}.ci_config.h")
     shutil.copy2(cfg_path, out_dir / f"{cfg['name']}-{short}.config.yml")

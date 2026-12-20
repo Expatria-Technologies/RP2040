@@ -169,7 +169,7 @@ The builder deliberately does **not** pass the header through `CMAKE_C_FLAGS`. S
 
 ### 3.4 Interaction with CMake definitions
 
-Some symbols also come from `target_compile_definitions` in `CMakeLists.txt`, e.g. `RP_MCU=2350` for RP2350 boards and `ETHERNET_ENABLE=1` from `ADD_ETHERNET`. A redefinition with the same value is silent. A different value makes GCC print a `redefined` warning, and the forced-include value wins. Prefer the CMake option over setting the symbol by hand.
+Some symbols also come from `target_compile_definitions` in `CMakeLists.txt`, e.g. `RP_MCU=2350` for RP2350 boards and `ETHERNET_ENABLE=1` from `ADD_ETHERNET`. `ci_config.h` writes `#undef X` before each `#define X`, so the config's value always wins over a `-D` from CMake, without a `redefined` warning for every source file. Prefer the CMake option (e.g. `ADD_ETHERNET`) over setting the symbol it controls by hand.
 
 ---
 
@@ -200,7 +200,7 @@ Each config produces the artifact `firmware-<name>` containing:
 |---|---|
 | `<name>-<sha10>.uf2` | Drag-and-drop image (always present; the build fails without it) |
 | `<name>-<sha10>.elf` | For SWD flashing/debugging |
-| `<name>-<sha10>.bin`, `.map` | When the SDK emits them |
+| `<name>-<sha10>.bin`, `.elf.map` | Raw binary and linker map, when the SDK emits them |
 | `<name>-<sha10>.ci_config.h` | Exact symbol set compiled in |
 | `<name>-<sha10>.config.yml` | Copy of the config used |
 | `<name>-<sha10>.manifest.json` | Repo, ref, commit SHA, dirty flag, `git submodule status --recursive` (pins core, plugins, networking), SDK ref/SHA, every symbol with its source, the configure command, size and SHA-256 per file |
@@ -285,7 +285,7 @@ Ethernet and the SD card are built into the FlexiHAL2350, so every build has bot
 
 The STM32 USB-only envs (`3axis_prb`, `4axis_prb`, `5axis_prb`, `printnc`) have no FlexiHAL2350 equivalent.
 
-The BillMill builds add ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s, and use `SDCARD_ENABLE=1` (SD card without YMODEM upload) as the STM32 BillMill builds do. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`, so these two builds log a harmless `redefined` warning; the config's 200 is what gets compiled.
+The BillMill builds add ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s, and use `SDCARD_ENABLE=1` (SD card without YMODEM upload) as the STM32 BillMill builds do. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4).
 
 The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is a compile error), so every variant fits.
 
