@@ -1,0 +1,7 @@
+name: flexihal2350-xygang
+description: 3 axes, dual X and dual Y with auto-squaring    # STM32 xgang_ygang_eth_sd_prb
+symbols:
+  X_GANGED: 1
+  X_AUTO_SQUARE: 1
+  Y_GANGED: 1
+  Y_AUTO_SQUARE: 1

@@ -1,0 +1,6 @@
+name: flexihal2350-ygang-4axis
+description: 4 axes, dual Y with auto-squaring    # STM32 ygang_eth_sd_prb_4x
+symbols:
+  N_AXIS: 4
+  Y_GANGED: 1
+  Y_AUTO_SQUARE: 1

@@ -1,0 +1,4 @@
+name: flexihal2350-6axis
+description: 6 axes    
+symbols:
+  N_AXIS: 6
