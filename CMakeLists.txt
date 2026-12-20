@@ -54,6 +54,10 @@ include(embroidery/CMakeLists.txt)
 include(plasma/CMakeLists.txt)
 include(laser/CMakeLists.txt)
 include(flexgpio/CMakeLists.txt)
+include(probe_plugin/CMakeLists.txt)
+include(flexihal_atc/CMakeLists.txt)
+include(atci/CMakeLists.txt)
+include(rgb/CMakeLists.txt)
 include(plugins/CMakeLists.txt)
 if(ADD_HPGL)
     include(hpgl/CMakeLists.txt)
@@ -266,6 +270,10 @@ target_link_libraries(grblHAL PRIVATE
  misc_plugins
  embroidery
  flexgpio
+ grblhal_probe_plugin
+ plugin_atc
+ sienci_atci
+ modbus_rgb
  tinyusb_device_unmarked
  pico_stdlib
  pico_unique_id
