@@ -44,7 +44,7 @@ symbols:
   STATUS_LIGHT_ENABLE: 1          # Modbus_RGB tower light
 
   # Storage and networking
-  SDCARD_ENABLE: 2                # SD card + YMODEM upload (as STM32 FlexiHAL)
+  SDCARD_ENABLE: 2                # SD card + YMODEM upload, in every build
   _WIZCHIP_: 5500                 # driver.h defaults to 5105 (W5100S) otherwise
   TELNET_ENABLE: 1
   WEBSOCKET_ENABLE: 1
@@ -61,6 +61,8 @@ symbols:
   ESTOP_ENABLE: 1
   ENABLE_ACCELERATION_PROFILES: 1
   NGC_EXPRESSIONS_ENABLE: 1
+  ROTATION_ENABLE: true           # G68/G69 coordinate rotation + G10 L2 R. Adds a rotation angle to
+                                  # every stored work offset (changes the NVS layout)
   ENABLE_BACKLASH_COMPENSATION: 1
   MINIMIZE_PROBE_OVERSHOOT: 1
   DEFAULT_PLANNER_BUFFER_BLOCKS: 128

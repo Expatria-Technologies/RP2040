@@ -36,7 +36,7 @@ It reproduces the public Web Builder's behaviour for this driver (it applies the
 
 Setup is: commit these files to the default branch and push. There are no secrets, tokens or repository settings to configure; the workflow token is enough to read this repo and its public submodules.
 
-The shipped `defaults.yml` and the 12 configs reproduce this fork's current FlexiHAL2350 settings plus the Expatria STM32 FlexiHAL variants. See §10 for the list and for what could not be carried over.
+The shipped `defaults.yml` and the 11 configs reproduce this fork's current FlexiHAL2350 settings plus the Expatria STM32 FlexiHAL variants. See §10 for the list and for what could not be carried over.
 
 ## 2. Config file reference
 
@@ -265,7 +265,9 @@ When upstream changes `driver.json` board symbols or the CMake option names, the
 
 ### 10.1 Baseline (`defaults.yml`)
 
-FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload, VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override).
+FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload (`SDCARD_ENABLE=2`), VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override), and G68/G69 coordinate rotation (`ROTATION_ENABLE`).
+
+`ROTATION_ENABLE` adds a rotation angle to every stored work offset, which changes the NVS layout (and, on 5- and 6-axis builds, where the offsets are stored). A board upgraded from firmware built without it keeps its `$` settings but loses its stored work offsets (G54–G59.3, G28/G30, G92); re-enter them, or clear them with `$RST=#`.
 
 Sources: the hand-set block in `CMakeLists.txt`, this fork's `my_machine.h`, and the `[common]` + per-env flags shared by every env in Expatria's STM32F4xx `platformio.ini`.
 
@@ -278,7 +280,7 @@ Ethernet and the SD card are built into the FlexiHAL2350, so every build has bot
 | `flexihal2350-3axis` | 3 | – | – | 3 | `3axis_eth_sd_prb` |
 | `flexihal2350-4axis` | 4 | – | – | 4 | `4axis_eth_sd_prb` |
 | `flexihal2350-5axis` | 5 | – | – | 5 | `5axis_eth_sd_prb` |
-| `flexihal2350-4axis-door` | 4 | – | ✓ | 4 | `4axis_eth_sd_prb_door` |
+| `flexihal2350-6axis` | 6 | – | – | 6 | – |
 | `flexihal2350-ygang` | 3 | Y | – | 4 | `ygang_eth_sd_prb` |
 | `flexihal2350-ygang-4axis` | 4 | Y | – | 5 | `ygang_eth_sd_prb_4x` |
 | `flexihal2350-xgang` | 3 | X | – | 4 | `xgang_eth_sd_prb` |
@@ -286,11 +288,10 @@ Ethernet and the SD card are built into the FlexiHAL2350, so every build has bot
 | `flexihal2350-printnc` | 3 | Y | ✓ | 4 | `printnc_eth_sd` |
 | `flexihal2350-printnc-4axis` | 4 | Y | ✓ | 5 | `printnc_eth_sd_4x` |
 | `flexihal2350-3axis-billmill` | 3 | – | – | 3 | `3axis_billmill` |
-| `flexihal2350-5axis-billmill` | 5 | – | – | 5 | `5axis_billmill` |
 
 The STM32 USB-only envs (`3axis_prb`, `4axis_prb`, `5axis_prb`, `printnc`) have no FlexiHAL2350 equivalent.
 
-The BillMill builds add ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s, and use `SDCARD_ENABLE=1` (SD card without YMODEM upload) as the STM32 BillMill builds do. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4).
+The BillMill build adds ATCi keepout (`ATCI_ENABLE`), the SD-card tool table (`TOOLTABLE_ENABLE=2`), jerk-limited acceleration and 200 acceleration ticks/s. Unlike the STM32 BillMill builds (`SDCARD_ENABLE=1`), it uses the same SD card setting as every other build, including YMODEM upload. `CMakeLists.txt` hard-codes `ACCELERATION_TICKS_PER_SECOND=500`; the config's 200 overrides it (§3.4).
 
 The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is a compile error), so every variant fits.
 
