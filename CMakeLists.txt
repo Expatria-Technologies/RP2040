@@ -58,6 +58,8 @@ include(probe_plugin/CMakeLists.txt)
 include(flexihal_atc/CMakeLists.txt)
 include(atci/CMakeLists.txt)
 include(rgb/CMakeLists.txt)
+include(cutter_comp/CMakeLists.txt)
+include(path_blending/CMakeLists.txt)
 include(plugins/CMakeLists.txt)
 if(ADD_HPGL)
     include(hpgl/CMakeLists.txt)
@@ -274,6 +276,8 @@ target_link_libraries(grblHAL PRIVATE
  plugin_atc
  sienci_atci
  modbus_rgb
+ cutter_comp
+ path_blending
  tinyusb_device_unmarked
  pico_stdlib
  pico_unique_id

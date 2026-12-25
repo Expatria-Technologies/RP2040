@@ -265,7 +265,7 @@ When upstream changes `driver.json` board symbols or the CMake option names, the
 
 ### 10.1 Baseline (`defaults.yml`)
 
-FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload (`SDCARD_ENABLE=2`), VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override), and G68/G69 coordinate rotation (`ROTATION_ENABLE`).
+FlexiHAL2350 (`pimoroni_pga2350`, RP2350B), 3 axes, W5500 Ethernet (static 192.168.5.1, hostname `FlexiHAL`, Telnet/WebSocket/FTP), SD card with YMODEM upload (`SDCARD_ENABLE=2`), VFD spindle 0 + PWM spindle 1, probe + toolsetter with probe protection (`grblhal_probe_plugin`), FlexiHAL ATC (`flexihal_atc`, `ATC_ENABLE=2`), G64 path blending (`grblhal_g64`, `ENABLE_PATH_BLENDING`), cutter compensation (`grblHALCutterComp`, `CUTTER_COMP_ENABLE=2`), Modbus RGB status light, I2C keypad and I2C stream pendant at 0x4A (whichever answers at boot takes the strobe input), e-stop, plus the generic core options every STM32 FlexiHAL build enables (expressions, backlash compensation, acceleration profiles, 128-block planner, 8 macros, persistent tool, homing pull-off, jog limits, 1–999 % feed override), and G68/G69 coordinate rotation (`ROTATION_ENABLE`).
 
 `ROTATION_ENABLE` adds a rotation angle to every stored work offset, which changes the NVS layout (and, on 5- and 6-axis builds, where the offsets are stored). A board upgraded from firmware built without it keeps its `$` settings but loses its stored work offsets (G54–G59.3, G28/G30, G92); re-enter them, or clear them with `$RST=#`.
 
@@ -307,4 +307,4 @@ The FlexiHAL2350 map allows up to 3 extra motors (6 total; `N_ABC_MOTORS > 3` is
 
 ### 10.4 Plugin wiring the defaults depend on
 
-`PROBE_PROTECT_ENABLE`, `ATC_ENABLE`, `ATCI_ENABLE` and `STATUS_LIGHT_ENABLE` make core call each plugin's init function at startup. Each plugin must therefore be `include()`d and linked in `CMakeLists.txt` (`grblhal_probe_plugin`, `plugin_atc`, `sienci_atci`, `modbus_rgb`), or the build fails at link time with an undefined `*_init` reference.
+`PROBE_PROTECT_ENABLE`, `ATC_ENABLE`, `ATCI_ENABLE` and `STATUS_LIGHT_ENABLE` make core call each plugin's init function at startup. Each plugin must therefore be `include()`d and linked in `CMakeLists.txt` (`grblhal_probe_plugin`, `plugin_atc`, `sienci_atci`, `modbus_rgb`; also `cutter_comp` for `CUTTER_COMP_ENABLE`), or the build fails at link time with an undefined `*_init` reference.
