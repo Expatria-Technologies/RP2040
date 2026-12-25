@@ -1,0 +1,7 @@
+name: flexihal2350-3axis-billmill-nojerk
+description: BillMill, 3 axes, ATCi keepout, tool table, without jerk-limited acceleration
+# Same as flexihal2350-3axis-billmill except for ENABLE_JERK_ACCELERATION.
+symbols:
+  ATCI_ENABLE: 1
+  TOOLTABLE_ENABLE: 2
+  ACCELERATION_TICKS_PER_SECOND: 200
