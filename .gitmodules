@@ -61,3 +61,9 @@
 [submodule "rgb"]
 	path = rgb
 	url = https://github.com/Expatria-Technologies/Modbus_RGB
+[submodule "path_blending"]
+	path = path_blending
+	url = https://github.com/Expatria-Technologies/grblhal_g64
+[submodule "cutter_comp"]
+	path = cutter_comp
+	url = https://github.com/Expatria-Technologies/grblHALCutterComp

@@ -42,6 +42,8 @@ symbols:
   PROBE_PROTECT_ENABLE: 1         # grblhal_probe_plugin
   ATC_ENABLE: 2                   # flexihal_atc
   STATUS_LIGHT_ENABLE: 1          # Modbus_RGB tower light
+  ENABLE_PATH_BLENDING: 1         # grblhal_g64: G64 path blending, and G61.1 in core
+  CUTTER_COMP_ENABLE: 2           # grblHALCutterComp: G41/G42, 2 = with look-ahead ($702 bit 1)
 
   # Storage and networking
   SDCARD_ENABLE: 2                # SD card + YMODEM upload, in every build

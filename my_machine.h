@@ -115,6 +115,8 @@
 //#define PCA9654E_ENABLE         1 // PCA9654E I2C 8 channel digital out, default address is 0x40 (PCA9654E_ADDRESS).
 //#define THCAD2_ENABLE           1 // Mesa THCAD2 analog to frequency converter. Not yet completed!
 #define FLEXGPIO_ENABLE 1
+#define ENABLE_PATH_BLENDING    1 // G64 path blending plugin, also enables G61.1.
+#define CUTTER_COMP_ENABLE      2 // Cutter compensation plugin (G41/G42). 1: without look-ahead, 2: with look-ahead.
 
 // Optional control signals:
 // These will be assigned to aux input pins. Use the $pins command to check which pins are assigned.
